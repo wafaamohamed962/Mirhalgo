@@ -7,7 +7,7 @@ import {
 } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import type { CompanyCategory, CompanySort, OrderListParams } from '@mirhalgo/shared';
+import type { ClientOrderListQuery, CompanyCategory, CompanySort } from '@mirhalgo/shared';
 import { ApiRequestError, errorKey } from '../../lib/apiClient';
 import { ordersApi } from './orders';
 import { portalApi } from './portal';
@@ -18,9 +18,10 @@ export const keys = {
   /** GET /me/summary: first name, balance, drafts (real API, MW_003 B2). */
   summary: ['me', 'summary'] as const,
   orders: ['orders'] as const,
-  orderList: (params: Omit<OrderListParams, 'cursor'>) => ['orders', 'list', params] as const,
-  order: (id: string) => ['orders', 'detail', id] as const,
-  /** GET /orders/:reference: a submitted order, real API (MW_003 B4/B6). */
+  orderList: (params: OrderListFilters) => ['orders', 'list', params] as const,
+  /** GET /orders/:reference: the order with its offers (My Orders, MW_005). */
+  order: (reference: string) => ['orders', 'detail', reference] as const,
+  /** The same endpoint on the success screen (read once). */
   orderRecord: (reference: string) => ['orders', 'record', reference] as const,
   companies: ['companies'] as const,
   companyList: (params: object) => ['companies', 'list', params] as const,
@@ -49,16 +50,30 @@ export const useOrderRecord = (reference: string) =>
       !(error instanceof ApiRequestError && error.status === 404) && count < 2,
   });
 
-export function useOrders(params: Omit<OrderListParams, 'cursor'>) {
+type OrderListFilters = Omit<ClientOrderListQuery, 'cursor'>;
+
+/**
+ * My Orders (MW_005 spec §6): offers from companies arrive at any time, so the list and the
+ * details refresh on focus and every 30 s, and after every action (mutations invalidate
+ * ['orders']).
+ */
+const LIVE = { refetchOnWindowFocus: true, refetchInterval: 30_000 } as const;
+
+export function useOrders(params: OrderListFilters) {
   return useInfiniteQuery({
     queryKey: keys.orderList(params),
-    queryFn: ({ pageParam }) => portalApi.listOrders({ ...params, cursor: pageParam }),
+    queryFn: ({ pageParam }) => ordersApi.listOrders({ ...params, cursor: pageParam }),
     initialPageParam: 0,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
+    ...LIVE,
   });
 }
-export const useOrder = (id: string) =>
-  useQuery({ queryKey: keys.order(id), queryFn: () => portalApi.getOrder(id) });
+export const useOrder = (reference: string) =>
+  useQuery({
+    queryKey: keys.order(reference),
+    queryFn: () => ordersApi.getOrder(reference),
+    ...LIVE,
+  });
 
 export const useCompanies = (params: {
   search: string;

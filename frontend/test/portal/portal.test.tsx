@@ -3,14 +3,78 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import { flags } from '../../src/lib/env';
-import { db, profileRow, renderPortal, resetPortalDb, server, apiState } from './renderPortal';
+import type { OrderStatus } from '@mirhalgo/shared';
+import { fakeOffer, fakeOrder, type FakeOrder } from './fakeOrders';
+import {
+  db,
+  orderRecords,
+  profileRow,
+  renderPortal,
+  resetPortalDb,
+  server,
+  apiState,
+} from './renderPortal';
 import { companySelection } from '../../src/features/portal/requests/shared';
 
-/* Customer portal (MW_002 Part B) against the MSW mocks: the same handlers as the preview. */
+/*
+ * Customer portal (MW_002 Part B) against the MSW mocks (the same handlers as the preview).
+ * My Orders is the real API since MW_005: a test fake of it (fakeOrders.ts) with 12 orders.
+ */
+
+const STATUSES: OrderStatus[] = [
+  'awaiting_offers',
+  'completed',
+  'cancelled',
+  'delivered',
+  'in_progress',
+  'awaiting_offers',
+  'awaiting_offers',
+  'completed',
+  'in_progress',
+  'delivered',
+  'offers_received',
+  'offers_received',
+];
+
+/** MG1001 … MG1012 (newest last); MG1011 and MG1012 have two offers, MG1012's both unseen. */
+function seedOrders() {
+  STATUSES.forEach((status, i) => {
+    const reference = `MG${1001 + i}`;
+    const order: FakeOrder = fakeOrder(
+      {
+        reference,
+        service: 'international',
+        status,
+        submittedAt: new Date(Date.UTC(2026, 10, 1 + i, 9)).toISOString(),
+        order: {},
+        derived: { items: [], totalContainers: null, totalTrucks: null, totalCbm: null },
+        attachments: [],
+      },
+      { status },
+    );
+    if (status === 'offers_received') {
+      order.offers = [
+        fakeOffer(`OF-${i}01`, 1, { egp: 52000 }, { seen: reference !== 'MG1012' }),
+        fakeOffer(
+          `OF-${i}02`,
+          2,
+          { foreign: { amount: 1000, currency: 'USD' }, egp: 9000 },
+          {
+            seen: reference !== 'MG1012',
+          },
+        ),
+      ];
+    }
+    orderRecords[reference] = order;
+  });
+  // MG1011: one unseen offer too, so two orders count for the badge
+  orderRecords.MG1011!.offers[0]!.seen = false;
+}
 
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
 beforeEach(() => {
   resetPortalDb();
+  seedOrders();
   localStorage.clear();
   window.scrollTo = () => {};
 });
@@ -31,8 +95,10 @@ describe('portal shell (B1)', () => {
     expect(
       await screen.findByRole('button', { name: 'Notifications, 3 unread' }),
     ).toBeInTheDocument();
-    // orders 118 + 117 have unopened offers
-    expect(within(sidebar).getByRole('link', { name: /My Orders/ })).toHaveTextContent('2');
+    // MG1012 and MG1011 have offers the client has not opened (MW_005 spec §6.1)
+    await waitFor(() =>
+      expect(within(sidebar).getByRole('link', { name: /My Orders/ })).toHaveTextContent('2'),
+    );
   });
 
   it('bell: latest notifications, mark all as read', async () => {
@@ -61,11 +127,11 @@ describe('portal shell (B1)', () => {
     const router = renderPortal('/app');
     await user.type(
       await screen.findByRole('searchbox', { name: /Search orders/ }),
-      'MG-R-2026-000117{Enter}',
+      'MG1011{Enter}',
     );
     await waitFor(() => expect(router.state.location.pathname).toBe('/app/orders'));
-    expect(await main().findByText('MG-R-2026-000117')).toBeInTheDocument();
-    expect(main().queryByText('MG-R-2026-000118')).not.toBeInTheDocument();
+    expect(await main().findByText('MG1011')).toBeInTheDocument();
+    expect(main().queryByText('MG1012')).not.toBeInTheDocument();
   });
 });
 
@@ -160,51 +226,64 @@ describe('new request (B3)', () => {
   });
 });
 
-describe('my orders (B4)', () => {
-  it('tabs with counts, load more, search', async () => {
+describe('my orders (MW_005: real API)', () => {
+  it('status tabs with counts, pages of 10 + load more, search, "New offer"', async () => {
     const user = userEvent.setup();
     renderPortal('/app/orders');
-    expect(await main().findByText('Orders: 9')).toBeInTheDocument();
-    expect(main().getByRole('tab', { name: /All/ })).toHaveTextContent('9');
-    expect(main().getAllByRole('article')).toHaveLength(5);
+    expect(await main().findByText('Orders: 12')).toBeInTheDocument();
+    expect(main().getByRole('tab', { name: /All/ })).toHaveTextContent('12');
+    expect(main().getAllByRole('article')).toHaveLength(10);
+    // newest first: MG1012 has two unseen offers
+    const first = main().getAllByRole('article')[0]!;
+    expect(first).toHaveTextContent('MG1012');
+    expect(first).toHaveTextContent('New offers: 2');
     await user.click(main().getByRole('button', { name: 'Load more' }));
-    await waitFor(() => expect(main().getAllByRole('article')).toHaveLength(9));
+    await waitFor(() => expect(main().getAllByRole('article')).toHaveLength(12));
 
-    await user.click(main().getByRole('tab', { name: /Completed/ }));
+    await user.click(main().getByRole('tab', { name: /Delivered/ }));
     expect(await main().findByText('Orders: 2')).toBeInTheDocument();
-    await user.click(main().getByRole('tab', { name: /Cancelled \/ Rejected/ }));
-    expect(await main().findByText('Orders: 2')).toBeInTheDocument();
+    await user.click(main().getByRole('tab', { name: /Cancelled/ }));
+    expect(await main().findByText('Orders: 1')).toBeInTheDocument();
   });
 
-  it('accept an offer (preliminary) and compare offers side by side', async () => {
+  it('offers: anonymous cards, compare, accept is final → winner contact, others not selected', async () => {
     const user = userEvent.setup();
-    renderPortal('/app/orders/ord_118?tab=offers');
+    renderPortal('/app/orders/MG1012?tab=offers');
     expect(await main().findByText('MirhalGo Partner #001')).toBeInTheDocument();
+    expect(main().getByText('MirhalGo Partner #002')).toBeInTheDocument();
+    expect(main().getAllByText('New')).toHaveLength(2);
+    expect(main().queryByText('Nile Shipping Co.')).not.toBeInTheDocument();
 
     await user.click(main().getByRole('button', { name: 'Compare offers' }));
     const table = main().getByRole('table', { name: 'Compare offers' });
-    expect(within(table).getByText('Lowest')).toBeInTheDocument();
+    expect(within(table).getByRole('rowheader', { name: 'Total cost' })).toBeInTheDocument();
     await user.click(main().getByRole('button', { name: 'Show cards' }));
 
     await user.click(main().getAllByRole('button', { name: 'Accept' })[0]!);
     const dialog = screen.getByRole('dialog', {
       name: /Accept the offer from MirhalGo Partner #001/,
     });
-    expect(dialog).toHaveTextContent('preliminary until final approval');
+    expect(dialog).toHaveTextContent('Accepting this offer is final. Other offers will be closed.');
     await user.click(within(dialog).getByRole('button', { name: 'Accept' }));
-    expect(await main().findByText(/You selected MirhalGo Partner #001/)).toBeInTheDocument();
-    expect(main().getByText('Awaiting final approval')).toBeInTheDocument();
-    expect(db.orders.find((o) => o.id === 'ord_118')?.status).toBe('awaiting_approval');
+    expect(await main().findByText('Your shipment is in progress.')).toBeInTheDocument();
+    expect(main().getByText('The company handling your shipment')).toBeInTheDocument();
+    expect(main().getAllByText('Nile Shipping Co.').length).toBeGreaterThan(0);
+    expect(main().getByText('Not selected')).toBeInTheDocument();
+    expect(main().queryByRole('button', { name: 'Accept' })).not.toBeInTheDocument();
+    expect(orderRecords.MG1012!.status).toBe('in_progress');
+    expect(main().queryByRole('button', { name: 'Cancel request' })).not.toBeInTheDocument();
   });
 
-  it('reject an offer with a reason, ask a question', async () => {
+  it('reject with an optional reason (max 300); ask a question → it shows under the offer', async () => {
     const user = userEvent.setup();
-    renderPortal('/app/orders/ord_117?tab=offers');
+    renderPortal('/app/orders/MG1011?tab=offers');
     await user.click((await main().findAllByRole('button', { name: 'Reject' }))[0]!);
     let dialog = screen.getByRole('dialog');
     await user.type(within(dialog).getByLabelText(/Reason/), 'Too expensive');
     await user.click(within(dialog).getByRole('button', { name: 'Reject' }));
     expect(await screen.findByText('Offer rejected.')).toBeInTheDocument();
+    expect(await main().findByText('Too expensive')).toBeInTheDocument();
+    expect(orderRecords.MG1011!.offers[0]!.status).toBe('rejected');
 
     await user.click(main().getAllByRole('button', { name: 'Ask a question' })[0]!);
     dialog = screen.getByRole('dialog', { name: 'Ask a question' });
@@ -217,19 +296,42 @@ describe('my orders (B4)', () => {
     await user.type(within(dialog).getByLabelText(/Your question/), 'Is insurance included?');
     await user.click(within(dialog).getByRole('button', { name: 'Send' }));
     expect(await screen.findByText('Your question was sent.')).toBeInTheDocument();
+    expect(await main().findByText('Is insurance included?')).toBeInTheDocument();
+    expect(main().getByText('Waiting for the company reply')).toBeInTheDocument();
   });
 
-  it('cancel a request (only while allowed) and see the timeline', async () => {
+  it('cancel needs a reason, only while open; the timeline shows it', async () => {
     const user = userEvent.setup();
-    renderPortal('/app/orders/ord_116');
+    renderPortal('/app/orders/MG1007');
     await user.click(await main().findByRole('button', { name: 'Cancel request' }));
-    await user.click(
-      within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel request' }),
-    );
-    expect(await main().findByText('This request was cancelled.')).toBeInTheDocument();
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveTextContent('not returned to your balance');
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel request' }));
+    expect(within(dialog).getByText('This field is required')).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText(/Reason for cancelling/), 'Plans changed');
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel request' }));
+    expect(
+      await main().findByText(/This request was cancelled\. Reason: Plans changed/),
+    ).toBeInTheDocument();
     expect(main().queryByRole('button', { name: 'Cancel request' })).not.toBeInTheDocument();
     await user.click(main().getByRole('tab', { name: 'Timeline' }));
-    expect(main().getByText('The request was cancelled.')).toBeInTheDocument();
+    expect(main().getByText('Request cancelled')).toBeInTheDocument();
+  });
+
+  it('delivered: confirm receipt completes the order', async () => {
+    const user = userEvent.setup();
+    renderPortal('/app/orders/MG1010');
+    expect(await main().findByText(/marked the shipment as delivered/)).toBeInTheDocument();
+    expect(main().queryByRole('button', { name: 'Cancel request' })).not.toBeInTheDocument();
+    await user.click(main().getByRole('button', { name: 'Confirm receipt' }));
+    const dialog = screen.getByRole('dialog', { name: 'Confirm you received the shipment?' });
+    expect(dialog).toHaveTextContent('goes back to 5');
+    await user.click(within(dialog).getByRole('button', { name: 'Confirm receipt' }));
+    expect(
+      await screen.findByText('Receipt confirmed. The order is completed.'),
+    ).toBeInTheDocument();
+    expect(await main().findByText('This order is completed.')).toBeInTheDocument();
+    expect(orderRecords.MG1010!.status).toBe('completed');
   });
 
   it('shows an error state with retry when the API fails', async () => {
@@ -241,7 +343,7 @@ describe('my orders (B4)', () => {
         ),
       ),
     );
-    renderPortal('/app/orders/ord_118');
+    renderPortal('/app/orders/MG1012');
     expect(await main().findByRole('alert')).toHaveTextContent('Something went wrong');
     expect(main().getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });

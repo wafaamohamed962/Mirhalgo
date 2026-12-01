@@ -2,147 +2,221 @@ import { useState } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Check } from 'lucide-react';
-import { CANCELLABLE_STATUSES, TIMELINE_STEPS, type OrderDetails } from '@mirhalgo/shared';
+import { canCancelOrder, type ClientOrderDetails, type UploadedFile } from '@mirhalgo/shared';
 import {
   Alert,
   BackButton,
   Button,
+  ConfirmDialog,
   QueryState,
   Skeleton,
   Tabs,
   tabPanelProps,
 } from '../../../components/ui';
 import { useDateFormat } from '../../../lib/dateFormat';
-import { cn } from '../../../lib/utils';
-import { portalApi } from '../../../services/api/portal';
+import { ordersApi } from '../../../services/api/orders';
 import { keys, useApiMutation, useOrder } from '../../../services/api/queries';
+import { useOrderSections } from '../../requests/useOrderSections';
 import { OrderStatusBadge } from '../components/StatusBadge';
 import { OffersPanel } from './OffersPanel';
-import { ReasonModal } from './OrderModals';
+import { CancelModal } from './OrderModals';
 
 const TABS = ['details', 'offers', 'timeline'] as const;
 type Tab = (typeof TABS)[number];
 
-function DetailsPanel({ order }: { order: OrderDetails }) {
+/** The order's own files, by upload id, so the sections show their names. */
+const uploadsOf = (order: ClientOrderDetails): Record<string, UploadedFile> =>
+  Object.fromEntries(
+    order.attachments.map((file) => [
+      file.id,
+      { ...file, purpose: 'document', createdAt: order.submittedAt } as UploadedFile,
+    ]),
+  );
+
+/** Delivered / completed / cancelled: what happened and what the client can do. */
+function StatusBanner({ order }: { order: ClientOrderDetails }) {
   const { t } = useTranslation();
-  const { formatDate } = useDateFormat();
-  const [cancelling, setCancelling] = useState(false);
-  const cancel = useApiMutation((reason?: string) => portalApi.cancelOrder(order.id, reason), {
-    setData: keys.order(order.id),
-    invalidate: [keys.orders],
-    success: 'portal.orders.cancelled',
-    onSuccess: () => setCancelling(false),
+  if (order.status === 'delivered')
+    return <Alert tone="info">{t('portal.orders.deliveredBanner')}</Alert>;
+  if (order.status === 'completed') {
+    return (
+      <Alert tone="success">
+        {t(
+          order.completionMode === 'auto'
+            ? 'portal.orders.completedAuto'
+            : 'portal.orders.completedBanner',
+        )}
+      </Alert>
+    );
+  }
+  if (order.status === 'cancelled') {
+    return (
+      <Alert>
+        {t('portal.orders.cancelledBanner')}
+        {order.cancelReason && ` ${t('portal.orders.reasonWas', { reason: order.cancelReason })}`}
+      </Alert>
+    );
+  }
+  return null;
+}
+
+function Actions({ order }: { order: ClientOrderDetails }) {
+  const { t } = useTranslation();
+  const [dialog, setDialog] = useState<'cancel' | 'receipt' | null>(null);
+  const close = () => setDialog(null);
+  const sync = { invalidate: [keys.orders, keys.summary], onSuccess: close };
+  const cancel = useApiMutation(
+    (reason: string) => ordersApi.cancelOrder(order.reference, reason),
+    {
+      ...sync,
+      success: 'portal.orders.cancelled',
+    },
+  );
+  const receipt = useApiMutation(() => ordersApi.confirmReceipt(order.reference), {
+    ...sync,
+    success: 'portal.orders.received',
   });
 
-  const rows: Array<[string, string]> = [
-    [t('portal.orders.reference'), order.reference],
-    [t('portal.orders.service'), t(`portal.services.${order.service}.title`)],
-    [t('portal.orders.created'), formatDate(order.createdAt, true)],
-    [t('portal.orders.updated'), formatDate(order.updatedAt, true)],
-    ...order.details.map(({ field, value }): [string, string] => [
-      t(`portal.orderFields.${field}`),
-      value,
-    ]),
-  ];
-
   return (
-    <div className="flex flex-col gap-5">
-      {order.status === 'cancelled' && (
-        <Alert>
-          {t('portal.orders.cancelledBanner')}
-          {order.cancelReason && ` ${t('portal.orders.reasonWas', { reason: order.cancelReason })}`}
-        </Alert>
-      )}
-      <dl className="grid gap-x-6 gap-y-4 rounded-lg bg-white p-5 shadow-md sm:grid-cols-2">
-        {rows.map(([label, value]) => (
-          <div key={label} className="flex flex-col">
-            <dt className="text-caption text-muted">{label}</dt>
-            <dd dir="auto" className="text-small font-semibold text-heading">
-              {value}
-            </dd>
-          </div>
-        ))}
-      </dl>
-      {CANCELLABLE_STATUSES.includes(order.status) && (
-        <Button
-          variant="danger"
-          shape="form"
-          className="self-start"
-          onClick={() => setCancelling(true)}
-        >
-          {t('portal.orders.cancel')}
-        </Button>
-      )}
-      {cancelling && (
-        <ReasonModal
+    <>
+      <div className="flex flex-wrap gap-2">
+        {order.status === 'delivered' && (
+          <Button shape="form" onClick={() => setDialog('receipt')}>
+            {t('portal.orders.confirmReceipt')}
+          </Button>
+        )}
+        {canCancelOrder(order.status) && (
+          <Button variant="danger" shape="form" onClick={() => setDialog('cancel')}>
+            {t('portal.orders.cancel')}
+          </Button>
+        )}
+      </div>
+      {dialog === 'cancel' && (
+        <CancelModal
           title={t('portal.orders.cancelTitle')}
           description={t('portal.orders.cancelText')}
           confirmLabel={t('portal.orders.cancel')}
           busy={cancel.isPending}
           onConfirm={(reason) => cancel.mutate(reason)}
-          onClose={() => setCancelling(false)}
+          onClose={close}
         />
       )}
+      {dialog === 'receipt' && (
+        <ConfirmDialog
+          title={t('portal.orders.confirmReceiptTitle')}
+          description={t('portal.orders.confirmReceiptText')}
+          confirmLabel={t('portal.orders.confirmReceipt')}
+          cancelLabel={t('ui.cancel')}
+          onConfirm={() => {
+            if (!receipt.isPending) receipt.mutate(undefined);
+          }}
+          onCancel={close}
+        />
+      )}
+    </>
+  );
+}
+
+function DetailsPanel({ order }: { order: ClientOrderDetails }) {
+  const { t } = useTranslation();
+  const { formatDate } = useDateFormat();
+  const sections = useOrderSections(order.service, order.order, uploadsOf(order));
+  const dates: Array<[string, string | null]> = [
+    [t('portal.orders.created'), order.submittedAt],
+    [t('portal.orders.updated'), order.updatedAt],
+    [t('portal.orders.deliveredAt'), order.deliveredAt],
+    [t('portal.orders.completedAt'), order.completedAt],
+    [t('portal.orders.cancelledAt'), order.cancelledAt],
+  ];
+
+  return (
+    <div className="flex flex-col gap-5">
+      <StatusBanner order={order} />
+      <section aria-label={t('portal.orders.dates')} className="rounded-lg bg-white p-5 shadow-md">
+        <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+          <div className="flex flex-col">
+            <dt className="text-caption text-muted">{t('portal.orders.service')}</dt>
+            <dd className="text-small font-semibold text-heading">
+              {t(`portal.services.${order.service}.title`)}
+            </dd>
+          </div>
+          {dates
+            .filter((row): row is [string, string] => Boolean(row[1]))
+            .map(([label, at]) => (
+              <div key={label} className="flex flex-col">
+                <dt className="text-caption text-muted">{label}</dt>
+                <dd className="text-small font-semibold text-heading">{formatDate(at, true)}</dd>
+              </div>
+            ))}
+        </dl>
+      </section>
+      {sections.map((section) => (
+        <section key={section.step} className="rounded-lg bg-white p-5 shadow-md">
+          <h3 className="mb-3 font-semibold text-heading">{section.title}</h3>
+          {section.rows.length ? (
+            <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+              {section.rows.map((row, i) => (
+                <div key={`${row.label}-${i}`} className="flex min-w-0 flex-col">
+                  <dt className="text-caption text-muted">{row.label}</dt>
+                  {/* the client's own content, as plain text */}
+                  <dd
+                    dir="auto"
+                    className="text-small break-words whitespace-pre-line text-heading"
+                  >
+                    {row.value}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          ) : (
+            <p className="text-small text-heading">—</p>
+          )}
+        </section>
+      ))}
+      <Actions order={order} />
     </div>
   );
 }
 
-function TimelinePanel({ order }: { order: OrderDetails }) {
+/** The real status history (MW_005 spec §6.2), oldest first. */
+function TimelinePanel({ order }: { order: ClientOrderDetails }) {
   const { t } = useTranslation();
   const { formatDate } = useDateFormat();
-  const done = new Map(order.timeline.map((entry) => [entry.step, entry.at]));
-  const closed = order.status === 'cancelled' || order.status === 'rejected';
-
+  if (order.timeline.length === 0) {
+    return (
+      <p className="rounded-lg bg-white p-5 text-small text-muted shadow-md">
+        {t('portal.timeline.empty')}
+      </p>
+    );
+  }
   return (
     <ol className="flex flex-col rounded-lg bg-white p-5 shadow-md">
-      {TIMELINE_STEPS.map((step, index) => {
-        const at = done.get(step);
-        return (
-          <li key={step} className="relative flex gap-4 pb-6 last:pb-0">
-            {index < TIMELINE_STEPS.length - 1 && (
-              <span
-                aria-hidden="true"
-                className={cn(
-                  'absolute start-4 top-9 h-[calc(100%-2.25rem)] w-0.5',
-                  at ? 'bg-blue-600' : 'bg-slate-200',
-                )}
-              />
-            )}
+      {order.timeline.map((entry, index) => (
+        <li key={`${entry.status}-${entry.at}`} className="relative flex gap-4 pb-6 last:pb-0">
+          {index < order.timeline.length - 1 && (
             <span
-              className={cn(
-                'flex size-9 shrink-0 items-center justify-center rounded-full border-2',
-                at
-                  ? 'border-blue-600 bg-blue-600 text-white'
-                  : 'border-slate-200 bg-white text-muted',
-              )}
-            >
-              {at ? (
-                <Check aria-hidden="true" className="size-4" />
-              ) : (
-                <span className="text-caption">{index + 1}</span>
-              )}
-            </span>
-            <div className="pt-1.5">
-              <p className={cn('text-small font-semibold', at ? 'text-heading' : 'text-muted')}>
-                {t(`portal.timeline.${step}`)}
-              </p>
-              <p className="text-caption text-muted">
-                {at ? formatDate(at, true) : t('portal.timeline.pending')}
-              </p>
-            </div>
-          </li>
-        );
-      })}
-      {closed && (
-        <li className="mt-4 rounded-sm bg-slate-50 p-3 text-small text-body">
-          {t(`portal.timeline.closed.${order.status}`)}
+              aria-hidden="true"
+              className="absolute start-4 top-9 h-[calc(100%-2.25rem)] w-0.5 bg-blue-600"
+            />
+          )}
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-full border-2 border-blue-600 bg-blue-600 text-white">
+            <Check aria-hidden="true" className="size-4" />
+          </span>
+          <div className="pt-1.5">
+            <p className="text-small font-semibold text-heading">
+              {t(`portal.timeline.${entry.status}`)}
+            </p>
+            <p className="text-caption text-muted">
+              <time dateTime={entry.at}>{formatDate(entry.at, true)}</time>
+            </p>
+          </div>
         </li>
-      )}
+      ))}
     </ol>
   );
 }
 
-/** /app/orders/:id (spec B4): Details · Offers · Timeline. */
+/** /app/orders/:reference (MW_005 spec §6.2): Details · Offers · Timeline. */
 export default function OrderDetailsPage() {
   const { t } = useTranslation();
   const { id = '' } = useParams();

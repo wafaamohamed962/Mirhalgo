@@ -23,7 +23,7 @@ export function NewTicketModal({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate();
   const [file, setFile] = useState<File | null>(null);
   const [fileError, setFileError] = useState<string>();
-  const orders = useOrders({ tab: 'all', search: '', sort: 'newest' });
+  const orders = useOrders({ status: 'all', sort: 'newest' });
   const form = useZodForm(ticketSchema, {
     defaultValues: { subject: '', orderReference: '', message: '' },
   });

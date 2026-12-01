@@ -82,8 +82,7 @@ export function PortalLayout() {
   const title = usePortalTitle('portal.nav', 'portal.brand');
   const [collapsed, toggle] = useSidebarCollapsed();
   const [moreOpen, setMoreOpen] = useState(false);
-  const badge =
-    useOrders({ tab: 'all', search: '', sort: 'newest' }).data?.pages[0]?.withNewOffers ?? 0;
+  const badge = useOrders({ status: 'all', sort: 'newest' }).data?.pages[0]?.withNewOffers ?? 0;
   const logout = () => void signOut();
   const closeMore = () => setMoreOpen(false);
 

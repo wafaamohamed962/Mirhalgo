@@ -13,9 +13,6 @@ import type {
   MeSummary,
   NotificationEvent,
   NotificationPrefs,
-  OrderDetails,
-  OrderList,
-  OrderListParams,
   ProfileInput,
   Review,
   ReviewInput,
@@ -34,7 +31,7 @@ import { ownProfile, type Identity } from './ownProfile';
  * contract of the future real API (types in @mirhalgo/shared/portal). Today MSW answers
  * these requests (src/mocks), except the parts that are already real: the user's own identity
  * (getMe / updateProfile: the profiles row) and, since MW_003 B2, the New Request summary
- * (balance + drafts, GET /me/summary). Removing the mocks is the only change needed later.
+ * (balance + drafts, GET /me/summary) and, since MW_005, My Orders (services/api/orders.ts).
  */
 
 const get = <T>(path: `/${string}`) => apiRequest<T>('GET', path, { auth: true });
@@ -78,22 +75,6 @@ export const portalApi = {
   // real API (MW_003 B2 / B3)
   getSummary: () => get<MeSummary>('/me/summary'),
   discardRequestDraft: (service: ServiceType) => ordersApi.discardDraft(service),
-
-  // orders
-  listOrders: (params: OrderListParams) => get<OrderList>(`/orders?${query(params)}`),
-  getOrder: (id: string) => get<OrderDetails>(`/orders/${encodeURIComponent(id)}`),
-  cancelOrder: (id: string, reason?: string) =>
-    send<OrderDetails>('POST', `/orders/${encodeURIComponent(id)}/cancel`, { reason }),
-  acceptOffer: (orderId: string, offerId: string) =>
-    send<OrderDetails>('POST', `/orders/${encodeURIComponent(orderId)}/offers/${offerId}/accept`),
-  rejectOffer: (orderId: string, offerId: string, reason?: string) =>
-    send<OrderDetails>('POST', `/orders/${encodeURIComponent(orderId)}/offers/${offerId}/reject`, {
-      reason,
-    }),
-  askQuestion: (orderId: string, offerId: string, question: string) =>
-    send<null>('POST', `/orders/${encodeURIComponent(orderId)}/offers/${offerId}/questions`, {
-      question,
-    }),
 
   // companies
   listCompanies: (params: { search: string; category: CompanyCategory | ''; sort: CompanySort }) =>

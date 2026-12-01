@@ -5,12 +5,7 @@ import { createMemoryRouter, Navigate, RouterProvider } from 'react-router';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import type { Session } from '@supabase/supabase-js';
-import {
-  ORDER_REFERENCE_PATTERN,
-  type MeSummary,
-  type OrderDraft,
-  type OrderRecord,
-} from '@mirhalgo/shared';
+import type { MeSummary, OrderDraft, OrderRecord } from '@mirhalgo/shared';
 import { Toaster } from '../../src/components/ui/Toast';
 import { AuthContext, type AuthContextValue } from '../../src/features/auth/authContext';
 import AccountPage from '../../src/features/portal/account/AccountPage';
@@ -27,6 +22,7 @@ import RequestFormPage from '../../src/features/requests/RequestFormPage';
 import RequestSuccessPage from '../../src/features/requests/RequestSuccessPage';
 import { createMockDb, type MockDb } from '../../src/mocks/db';
 import { referenceResponse } from '../referenceFixtures';
+import { createOrdersApi, fakeOrder, type FakeOrder } from './fakeOrders';
 import { createHandlers } from '../../src/mocks/handlers';
 
 /** One MSW server for the portal tests; each test gets a fresh mock db (see resetPortalDb). */
@@ -63,8 +59,8 @@ const supabaseHandlers = [
 export let apiState: MeSummary;
 /** Server drafts by service and the orders the forms submitted (with their Idempotency-Key). */
 export let draftStore: Record<string, OrderDraft & { updatedAt: string; uploads: [] }>;
-/** Orders the API knows (filled by submits, or planted by a test). */
-export let orderRecords: Record<string, OrderRecord>;
+/** My Orders as the API knows them (filled by submits, or planted by a test; MW_005). */
+export let orderRecords: Record<string, FakeOrder>;
 export let submitted: Array<{ key: string | null; body: Record<string, unknown> }>;
 
 const realApiHandlers = [
@@ -103,22 +99,22 @@ const realApiHandlers = [
     apiState.balance.remaining -= 1;
     const reference = `MG${1000 + submitted.length}`;
     // read back by the success page (GET /orders/:reference, B6)
-    orderRecords[reference] = {
+    orderRecords[reference] = fakeOrder({
       reference,
       service: body.service as OrderRecord['service'],
-      status: 'under_review',
+      status: 'awaiting_offers',
       submittedAt: new Date().toISOString(),
       order: body,
       derived: { items: [], totalContainers: null, totalTrucks: null, totalCbm: null },
       attachments: [],
-    };
+    });
     return HttpResponse.json(
       {
         ok: true,
         data: {
           reference,
           service: body.service,
-          status: 'under_review',
+          status: 'awaiting_offers',
           createdAt: new Date().toISOString(),
           balance: apiState.balance,
           replayed: false,
@@ -128,17 +124,6 @@ const realApiHandlers = [
     );
   }),
   http.delete('*/api/uploads/:id', () => HttpResponse.json({ ok: true, data: null })),
-  http.get('*/api/orders/:reference', ({ params }) => {
-    // mocked My Orders ids (ord_118) fall through to the MSW portal handlers
-    if (!ORDER_REFERENCE_PATTERN.test(String(params.reference))) return undefined;
-    const record = orderRecords[String(params.reference)];
-    return record
-      ? HttpResponse.json({ ok: true, data: record })
-      : HttpResponse.json(
-          { ok: false, error: { code: 'NOT_FOUND', message: 'Not found' } },
-          { status: 404 },
-        );
-  }),
   http.delete('*/api/orders/drafts/:service', ({ params }) => {
     delete draftStore[String(params.service)];
     apiState.drafts = apiState.drafts.filter((draft) => draft.service !== params.service);
@@ -170,6 +155,7 @@ export function resetPortalDb() {
   server.resetHandlers(
     ...supabaseHandlers,
     ...realApiHandlers,
+    ...createOrdersApi(orderRecords),
     ...createHandlers(db, { latency: 0 }),
   );
 }

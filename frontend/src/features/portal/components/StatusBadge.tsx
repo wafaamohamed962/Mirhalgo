@@ -17,11 +17,11 @@ const ORDER_TONES: Record<OrderStatus, StatusTone> = {
   under_review: 'muted',
   awaiting_offers: 'warning',
   offers_received: 'violet',
-  awaiting_approval: 'blue',
   in_progress: 'blue',
+  // the client has something to do: confirm receipt
+  delivered: 'warning',
   completed: 'success',
   cancelled: 'muted',
-  rejected: 'error',
 };
 
 const TICKET_TONES: Record<TicketStatus, StatusTone> = {

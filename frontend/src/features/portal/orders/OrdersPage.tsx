@@ -1,7 +1,12 @@
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Package, Search } from 'lucide-react';
-import { ORDER_TABS, type OrderSummary, type OrderTab } from '@mirhalgo/shared';
+import {
+  CLIENT_ORDER_FILTERS,
+  CLIENT_ORDER_SORTS,
+  type ClientOrderFilter,
+  type ClientOrderSummary,
+} from '@mirhalgo/shared';
 import {
   Button,
   EmptyState,
@@ -16,7 +21,7 @@ import { useQueryParam, useQuerySearch } from '../../../lib/useUrlState';
 import { useOrders } from '../../../services/api/queries';
 import { OrderStatusBadge } from '../components/StatusBadge';
 
-function OrderCard({ order }: { order: OrderSummary }) {
+function OrderCard({ order }: { order: ClientOrderSummary }) {
   const { t, i18n } = useTranslation();
   const { formatDate } = useDateFormat();
   const hasOffers = order.offersCount > 0;
@@ -31,7 +36,9 @@ function OrderCard({ order }: { order: OrderSummary }) {
           <OrderStatusBadge status={order.status} />
           {order.newOffers > 0 && (
             <span className="rounded-full bg-violet-600 px-2 text-caption font-semibold text-white">
-              {t('portal.orders.newOffers', { count: order.newOffers })}
+              {order.newOffers === 1
+                ? t('portal.orders.newOffer')
+                : t('portal.orders.newOffers', { count: order.newOffers })}
             </span>
           )}
         </div>
@@ -39,7 +46,7 @@ function OrderCard({ order }: { order: OrderSummary }) {
         <dl className="flex flex-wrap gap-x-6 gap-y-1 text-caption text-muted">
           <div className="flex gap-1">
             <dt>{t('portal.orders.created')}</dt>
-            <dd className="text-heading">{formatDate(order.createdAt)}</dd>
+            <dd className="text-heading">{formatDate(order.submittedAt)}</dd>
           </div>
           <div className="flex gap-1">
             <dt>{t('portal.orders.offers')}</dt>
@@ -52,7 +59,7 @@ function OrderCard({ order }: { order: OrderSummary }) {
         </dl>
       </div>
       <Link
-        to={`/app/orders/${order.id}${hasOffers ? '?tab=offers' : ''}`}
+        to={`/app/orders/${order.reference}${hasOffers ? '?tab=offers' : ''}`}
         aria-label={t(hasOffers ? 'portal.orders.viewOffersOf' : 'portal.orders.detailsOf', {
           reference: order.reference,
         })}
@@ -64,17 +71,16 @@ function OrderCard({ order }: { order: OrderSummary }) {
   );
 }
 
-const ORDER_SORTS = ['newest', 'oldest'] as const;
-
-/** /app/orders (spec B4): status tabs with counts, search, sort, load more. */
+/** /app/orders (MW_005 spec §6.1): real orders, status filters with counts, search by
+ * reference, sort, load more, and the "New offer" indicator. */
 export default function OrdersPage() {
   const { t } = useTranslation();
   // tab, sort and search live in the URL: Back from an order restores the list exactly
-  const [tab, setTab] = useQueryParam<OrderTab>('tab', 'all', ORDER_TABS);
-  const [sort, setSort] = useQueryParam('sort', 'newest', ORDER_SORTS);
+  const [tab, setTab] = useQueryParam<ClientOrderFilter>('tab', 'all', CLIENT_ORDER_FILTERS);
+  const [sort, setSort] = useQueryParam('sort', 'newest', CLIENT_ORDER_SORTS);
   const { input: searchInput, setInput: setSearchInput, search } = useQuerySearch('search');
 
-  const orders = useOrders({ tab, search, sort });
+  const orders = useOrders({ status: tab, q: search || undefined, sort });
   const counts = orders.data?.pages[0]?.counts;
   const items = orders.data?.pages.flatMap((page) => page.items) ?? [];
 
@@ -98,7 +104,7 @@ export default function OrdersPage() {
             dir="ltr"
             value={searchInput}
             onChange={(event) => setSearchInput(event.target.value)}
-            placeholder="MG-R-2026-000118"
+            placeholder="MG1001"
             className="h-(--btn-height) w-full rounded-sm border border-slate-200 bg-white ps-10 pe-4 text-heading shadow-sm placeholder:text-muted focus:border-blue-600 focus:bg-blue-50"
           />
         </div>
@@ -106,7 +112,7 @@ export default function OrdersPage() {
           <Select
             label={t('portal.orders.sort')}
             value={sort}
-            onChange={(event) => setSort(event.target.value as (typeof ORDER_SORTS)[number])}
+            onChange={(event) => setSort(event.target.value as (typeof CLIENT_ORDER_SORTS)[number])}
             options={[
               { value: 'newest', label: t('portal.orders.newest') },
               { value: 'oldest', label: t('portal.orders.oldest') },
@@ -119,8 +125,8 @@ export default function OrdersPage() {
         id="orders"
         label={t('portal.orders.tabsLabel')}
         value={tab}
-        onChange={(value) => setTab(value as OrderTab)}
-        items={ORDER_TABS.map((value) => ({
+        onChange={(value) => setTab(value as ClientOrderFilter)}
+        items={CLIENT_ORDER_FILTERS.map((value) => ({
           value,
           label: t(`portal.orders.tabs.${value}`),
           count: counts?.[value],
@@ -155,7 +161,7 @@ export default function OrdersPage() {
               </p>
               <ul className="flex flex-col gap-4">
                 {items.map((order) => (
-                  <li key={order.id}>
+                  <li key={order.reference}>
                     <OrderCard order={order} />
                   </li>
                 ))}

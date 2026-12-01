@@ -45,100 +45,20 @@ export type MeSummary = {
   drafts: RequestDraft[];
 };
 
-/** `under_review`: just submitted, before the admin publishes it to companies (MW_003 B4). */
+/**
+ * Order statuses the client can see (MW_005 spec §2). `under_review` is only on orders from
+ * before MW_005 (no admin step since then); the database enum also keeps two unused values.
+ */
 export const ORDER_STATUSES = [
   'under_review',
   'awaiting_offers',
   'offers_received',
-  'awaiting_approval',
   'in_progress',
   'delivered',
   'completed',
   'cancelled',
-  'rejected',
 ] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
-
-/** List tabs (spec B4). `closed` = cancelled or rejected. */
-export const ORDER_TABS = [
-  'all',
-  'awaiting_offers',
-  'offers_received',
-  'awaiting_approval',
-  'in_progress',
-  'delivered',
-  'completed',
-  'closed',
-] as const;
-export type OrderTab = (typeof ORDER_TABS)[number];
-
-/** The customer can cancel only before an offer is approved. */
-export const CANCELLABLE_STATUSES: readonly OrderStatus[] = ['awaiting_offers', 'offers_received'];
-
-export type OrderSummary = {
-  id: string;
-  reference: string;
-  service: ServiceType;
-  status: OrderStatus;
-  createdAt: string;
-  updatedAt: string;
-  offersCount: number;
-  /** Offers the customer has not opened yet (sidebar badge). */
-  newOffers: number;
-};
-
-export const TIMELINE_STEPS = [
-  'submitted',
-  'under_review',
-  'offers_received',
-  'selected',
-  'approved',
-  'in_progress',
-  'delivered',
-  'completed',
-] as const;
-export type TimelineStep = (typeof TIMELINE_STEPS)[number];
-
-/** MW_002 mock offers (replaced by `ClientOffer` in MW_005 B2). */
-export type MockOfferStatus = 'pending' | 'selected' | 'approved' | 'rejected';
-
-/** Offers are anonymous: "MirhalGo Partner #001" (spec B4). */
-export type Offer = {
-  id: string;
-  partnerNumber: number;
-  totalCost: number;
-  currency: 'EGP';
-  transitDays: number;
-  validUntil: string;
-  /** i18n keys under `portal.offers.includes.*`. */
-  includes: string[];
-  notes: string;
-  status: MockOfferStatus;
-};
-
-export type OrderDetails = OrderSummary & {
-  /** Submitted data: `field` is an i18n key under `portal.orderFields.*`. */
-  details: Array<{ field: string; value: string }>;
-  offers: Offer[];
-  timeline: Array<{ step: TimelineStep; at: string }>;
-  cancelReason: string | null;
-};
-
-export type OrderList = {
-  items: OrderSummary[];
-  nextCursor: number | null;
-  total: number;
-  counts: Record<OrderTab, number>;
-  /** Orders with offers the customer has not opened yet (sidebar badge, spec B1). */
-  withNewOffers: number;
-};
-
-export type OrderListParams = {
-  tab: OrderTab;
-  search: string;
-  sort: 'newest' | 'oldest';
-  cursor: number;
-};
 
 // ── companies directory ────────────────────────────────────────────────────
 
