@@ -1719,6 +1719,9 @@ order_cancelled`. Constants in `shared/src/marketplace.ts`; the DB enforces the 
   `mirhalgo_v1` with the developer's OK, 18/18) · A3 `e68d101` company API · A4 `89cf4d2`
   client API · A5 `2c57573` approve-company, demo accounts (3 companies + client), 7-day job ·
   B1 `ce80745` company portal on the real API · B2 `feae033` real My Orders · B3 E2E + docs.
+- Review fixes `cad4172` (2026-12-01): settings saves kept, New tags per visit, closed-order
+  questions off the badge (migration 000004, pushed with the developer's OK: 19/19), optional
+  demo client, clear --remove refusal.
 - Scripted multi-line edits: shell quoting broke several `node -e` edits with template
   strings. Put edit scripts in a file (scratchpad) and run them with node.
 - KPI cards: a link cannot wrap `dt` / `dd`; the label is the link, stretched over the card.

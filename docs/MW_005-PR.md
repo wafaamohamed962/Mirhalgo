@@ -5,7 +5,7 @@ Spec: [`docs/MW_005.md`](MW_005.md) · Plan: [`docs/MW_005-plan.md`](MW_005-plan
 
 ## What changed
 
-### Database (3 migrations, pushed to `mirhalgo_v1` on 2026-12-01, 18/18)
+### Database (4 migrations, pushed to `mirhalgo_v1` on 2026-12-01, 19/19)
 
 - `20261201000001_order_status_delivered.sql`: the `delivered` status (own migration: a new
   enum value cannot be used in the transaction that adds it).
@@ -95,7 +95,7 @@ Spec: [`docs/MW_005.md`](MW_005.md) · Plan: [`docs/MW_005-plan.md`](MW_005-plan
 - "New" offer tags stay for the whole visit (the 30 s refresh used to clear them); the server
   stamps "seen" only on the offers it returned (one arriving meanwhile stays new).
 - Open questions on cancelled / completed orders leave the "awaiting reply" badge (migration
-  `20261201000004_dashboard_open_inquiries.sql`) and the Overview list.
+  `20261201000004_dashboard_open_inquiries.sql`, pushed) and the Overview list.
 - `seed:demo-company` runs without `DEMO_CUSTOMER_PASSWORD` (the client is skipped with a
   message); `--remove` refuses up front, naming the orders, when a client's order keeps the
   company's accepted offer (instead of a foreign-key error half way).
@@ -129,9 +129,6 @@ _Pending: needs `DEMO_CUSTOMER_PASSWORD` in `backend/.env`, then the demo seed a
 journey script._
 
 ## Open items
-
-- Migration `20261201000004_dashboard_open_inquiries.sql` is written and checked on PGlite
-  (36 checks) but **not pushed** to `mirhalgo_v1` yet (waiting for the developer's OK).
 
 - Deployed preview (needs the Render + static-host accounts) and Lighthouse there.
 - Demo video (the developer records it; steps below).
