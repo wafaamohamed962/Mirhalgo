@@ -80,13 +80,13 @@ Spec: [`docs/MW_005.md`](MW_005.md) · Plan: [`docs/MW_005-plan.md`](MW_005-plan
 
 ## Tests
 
-| Suite             | Before |       After |
-| ----------------- | -----: | ----------: |
-| shared (Vitest)   |    140 |         150 |
-| backend (Vitest)  |    146 |         183 |
-| frontend (Vitest) |    222 |         219 |
-| E2E (Playwright)  |     97 | _see below_ |
-| PGlite SQL checks |      — |          35 |
+| Suite             | Before | After |
+| ----------------- | -----: | ----: |
+| shared (Vitest)   |    140 |   150 |
+| backend (Vitest)  |    146 |   183 |
+| frontend (Vitest) |    222 |   219 |
+| E2E (Playwright)  |     97 |    97 |
+| PGlite SQL checks |      — |    35 |
 
 - PGlite (`scratchpad/pg/check.mjs`, outside the repo like earlier phases): matching rules,
   every transition and error, idempotent repeats, one accepted offer, ledger once per order,
