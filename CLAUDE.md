@@ -24,9 +24,15 @@ merged into `main` and pushed** (GitHub `wafaamohamed962/Mirhalgo`).
   CRLF.
 - Start new work on a new branch from `main`.
 
-**Current task: MW_004** (branch `feature/mw-004`; spec `docs/MW_004.md`, plan
+**Current task: MW_005** (branch `feature/mw-005` from `main`; spec `docs/MW_005.md`, plan
+`docs/MW_005-plan.md`): company Overview full stack + client ↔ company connection (matching,
+offers, accept / reject, inquiries, delivery, completion, real My Orders). **Plan approved
+2026-12-01 (all defaults).** `feature/real-my-orders` (`4bb035d`) is not in this clone; its
+My Orders work is rebuilt inside MW_005.
+
+**Previous task: MW_004** (merged into `main` and pushed as `d26f15b`; spec `docs/MW_004.md`, plan
 `docs/MW_004-plan.md`, see §16): role + company status routing, demo company seed script, and the
-company portal (frontend only, MSW). **A1–A3 and B1–B11 done (2026-11-24), committed locally, NOT pushed yet.**
+company portal (frontend only, MSW).
 
 **Previous task: MW_003** (merged into `main`; spec `docs/MW_003.md`, plan
 `docs/MW_003-plan.md`, see §15): fixes (Arabic MSA, company country → region, back button) + the
