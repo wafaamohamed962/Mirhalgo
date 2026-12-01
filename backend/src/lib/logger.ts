@@ -27,6 +27,14 @@ export type AuditEvent =
   | 'cleanup_run'
   | 'order_submitted'
   | 'order_no_balance'
+  // marketplace (MW_005)
+  | 'order_unmatched'
+  | 'offer_submitted'
+  | 'offer_accepted'
+  | 'order_cancelled'
+  | 'order_delivered'
+  | 'order_completed'
+  | 'orders_auto_completed'
   | 'contact_message'
   | 'contact_spam';
 

@@ -169,6 +169,7 @@ export async function submitOrder(
   }
   if (!data.replayed) {
     logEvent('order_submitted', ip, { userId: user.id, reference: data.reference });
+    await logIfUnmatched(data.order_id, data.reference, ip);
   }
   return {
     status: data.replayed ? 200 : 201,
@@ -178,6 +179,15 @@ export async function submitOrder(
       replayed: data.replayed,
     },
   };
+}
+
+/** MW_005 spec §3: an order no company matched still saves; the team sees it in the log. */
+async function logIfUnmatched(orderId: string, reference: string, ip?: string) {
+  const { count, error } = await db
+    .from('order_company_matches')
+    .select('company_id', { count: 'exact', head: true })
+    .eq('order_id', orderId);
+  if (!error && count === 0) logEvent('order_unmatched', ip, { reference });
 }
 
 // ── read ─────────────────────────────────────────────────────────────────────
@@ -192,16 +202,34 @@ async function rows(query: PromiseLike<{ data: Row[] | null; error: unknown }>):
 
 /** The customer's own order, rebuilt from the structured rows (never the storage paths). */
 export async function getOrder(user: AuthUser, reference: string): Promise<OrderRecord> {
+  return (await loadOrder({ reference, customerId: user.id })).record;
+}
+
+/** A stored order row (every column, MW_005 lifecycle included). */
+export type OrderRow = Record<string, unknown> & { id: string; reference: string };
+
+/**
+ * One order by reference, optionally scoped to its customer, rebuilt from its rows. The caller
+ * decides who may see it (customer: own orders; company: matched orders, through the API).
+ */
+export async function loadOrder({
+  reference,
+  customerId,
+}: {
+  reference: string;
+  customerId?: string;
+}): Promise<{ row: OrderRow; record: OrderRecord }> {
   if (!ORDER_REFERENCE_PATTERN.test(reference)) throw notFound();
-  const { data: order, error } = await db
-    .from('orders')
-    .select('*')
-    .eq('customer_id', user.id)
-    .eq('reference', reference)
-    .maybeSingle();
+  let query = db.from('orders').select('*').eq('reference', reference);
+  if (customerId) query = query.eq('customer_id', customerId);
+  const { data: order, error } = await query.maybeSingle();
   if (error) throw error;
   if (!order) throw notFound();
-  const id = order.id as string;
+  return { row: order, record: await buildOrderRecord(order) };
+}
+
+async function buildOrderRecord(order: OrderRow): Promise<OrderRecord> {
+  const id = order.id;
   const byOrder = (
     table:
       | 'order_container_groups'

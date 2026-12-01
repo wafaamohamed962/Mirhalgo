@@ -14,3 +14,13 @@ export function validateBody(schema: z.ZodTypeAny): RequestHandler {
     next();
   };
 }
+
+/** Same for the query string (list filters, MW_005). The parsed value is in res.locals.query. */
+export function validateQuery(schema: z.ZodTypeAny): RequestHandler {
+  return (req, res, next) => {
+    const parsed = schema.safeParse(req.query);
+    if (!parsed.success) return next(new HttpError(400, 'VALIDATION_ERROR', 'Invalid input'));
+    res.locals.query = parsed.data;
+    next();
+  };
+}

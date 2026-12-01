@@ -1,6 +1,19 @@
 import type {
   ApplicationStatus,
   AttachmentSlot,
+  ClientEventType,
+  ClientOrderFilter,
+  ClientOrderList,
+  CompanyCounts,
+  CompanyEventType,
+  CompanyKpis,
+  DashboardRange,
+  InquiryStatus,
+  InternationalScope,
+  OfferStatus,
+  OfferTemplate,
+  OrderStatus,
+  ServiceCategory,
   DocumentType,
   Gender,
   OrderMime,
@@ -181,6 +194,92 @@ export type StoredFile = { bucket: string; path: string };
 
 export type ClaimOtpStatus = 'ok' | 'none' | 'expired' | 'exhausted';
 
+// ── MW_005: marketplace (written only through the marketplace functions) ───────────────────
+
+export type OfferRow = {
+  id: string;
+  order_id: string;
+  company_id: string;
+  template: OfferTemplate;
+  details: Record<string, unknown>;
+  /** numeric columns arrive as numbers (or strings for very large values) */
+  foreign_amount: number | string | null;
+  foreign_currency: 'USD' | 'EUR' | null;
+  egp_amount: number | string | null;
+  status: OfferStatus;
+  rejection_reason: string | null;
+  submitted_at: Timestamp;
+  updated_at: Timestamp;
+  edited_at: Timestamp | null;
+  decided_at: Timestamp | null;
+  client_seen_at: Timestamp | null;
+};
+
+export type OrderCompanyMatchRow = {
+  order_id: string;
+  company_id: string;
+  matched_at: Timestamp;
+  first_viewed_at: Timestamp | null;
+};
+
+export type InquiryRow = {
+  id: string;
+  offer_id: string;
+  order_id: string;
+  company_id: string;
+  customer_id: string;
+  question: string;
+  reply: string | null;
+  status: InquiryStatus;
+  asked_at: Timestamp;
+  replied_at: Timestamp | null;
+};
+
+export type ActivityEventRow = {
+  id: number;
+  audience: 'company' | 'customer';
+  recipient_id: string;
+  type: CompanyEventType | ClientEventType;
+  order_id: string | null;
+  offer_id: string | null;
+  inquiry_id: string | null;
+  actor_type: 'system' | 'customer' | 'company' | 'admin';
+  actor_id: string | null;
+  metadata: Record<string, unknown>;
+  created_at: Timestamp;
+};
+
+export type OrderStatusHistoryRow = {
+  id: number;
+  order_id: string;
+  status: OrderStatus;
+  actor_type: 'system' | 'customer' | 'company' | 'admin';
+  actor_id: string | null;
+  note: string | null;
+  created_at: Timestamp;
+};
+
+/** One row of company_requests(): a matched order with its counts. */
+export type CompanyRequestRow = {
+  order_id: string;
+  reference: string;
+  service: ServiceType;
+  category: ServiceCategory;
+  status: OrderStatus;
+  submitted_at: Timestamp;
+  offers_count: number;
+  our_offers_count: number;
+  first_viewed_at: Timestamp | null;
+  accepted_offer_company: string | null;
+};
+
+type OfferAmounts = {
+  p_details: Record<string, unknown>;
+  p_foreign_amount: number | null;
+  p_foreign_currency: 'USD' | 'EUR' | null;
+  p_egp_amount: number | null;
+};
+
 export type Database = {
   public: {
     Tables: {
@@ -205,6 +304,14 @@ export type Database = {
       // MW_002: written only through create_company_registration(); read by the backend.
       companies: Table<CompanyRow, never, never>;
       company_documents: Table<CompanyDocumentRow, never, never>;
+      company_services: Table<
+        Record<string, unknown> & {
+          company_id: string;
+          international_scope: InternationalScope | null;
+        },
+        never,
+        never
+      >;
       company_applications: Table<CompanyApplicationRow, never, never>;
       // MW_003
       countries: Table<CountryRow, never, never>;
@@ -235,8 +342,30 @@ export type Database = {
         >,
         never
       >;
+      // MW_005
+      order_status_history: Table<OrderStatusHistoryRow, never, never>;
+      order_company_matches: Table<
+        OrderCompanyMatchRow,
+        never,
+        Partial<Pick<OrderCompanyMatchRow, 'first_viewed_at'>>
+      >;
+      offers: Table<OfferRow, never, Partial<Pick<OfferRow, 'client_seen_at'>>>;
+      inquiries: Table<InquiryRow, never, never>;
+      activity_events: Table<ActivityEventRow, never, never>;
     };
-    Views: Record<never, never>;
+    Views: {
+      unmatched_orders: {
+        Row: {
+          id: string;
+          reference: string;
+          service: ServiceType;
+          category: ServiceCategory | null;
+          status: OrderStatus;
+          submitted_at: Timestamp;
+        };
+        Relationships: [];
+      };
+    };
     Functions: {
       claim_otp_attempt: {
         Args: { p_email: string; p_purpose: OtpPurpose; p_max_attempts: number };
@@ -333,6 +462,59 @@ export type Database = {
         Returns: Array<{ user_id: string; documents: StoredFile[] }>;
       };
       revoke_user_sessions: { Args: { p_user_id: string }; Returns: number };
+      // MW_005 (each raises its ErrorCode as the message, see services/marketplace.ts)
+      submit_offer: {
+        Args: OfferAmounts & { p_company: string; p_reference: string; p_template: OfferTemplate };
+        /** the new offer id */
+        Returns: string;
+      };
+      update_offer: {
+        Args: OfferAmounts & { p_company: string; p_offer: string };
+        Returns: undefined;
+      };
+      accept_offer: {
+        Args: { p_customer: string; p_reference: string; p_offer: string };
+        Returns: OrderStatus;
+      };
+      reject_offer: {
+        Args: { p_customer: string; p_reference: string; p_offer: string; p_reason: string | null };
+        Returns: OrderStatus;
+      };
+      cancel_order: {
+        Args: { p_customer: string; p_reference: string; p_reason: string };
+        Returns: OrderStatus;
+      };
+      mark_delivered: { Args: { p_company: string; p_offer: string }; Returns: OrderStatus };
+      confirm_receipt: { Args: { p_customer: string; p_reference: string }; Returns: OrderStatus };
+      complete_overdue_orders: { Args: { p_limit?: number }; Returns: number };
+      ask_inquiry: {
+        Args: { p_customer: string; p_reference: string; p_offer: string; p_question: string };
+        /** the new inquiry id */
+        Returns: string;
+      };
+      reply_inquiry: {
+        Args: { p_company: string; p_inquiry: string; p_reply: string };
+        Returns: undefined;
+      };
+      company_requests: {
+        Args: { p_company: string; p_reference?: string | null };
+        Returns: CompanyRequestRow[];
+      };
+      company_dashboard_stats: {
+        Args: { p_company: string; p_range: DashboardRange };
+        Returns: { kpis: CompanyKpis; counts: CompanyCounts };
+      };
+      customer_orders: {
+        Args: {
+          p_customer: string;
+          p_status: ClientOrderFilter;
+          p_search: string | null;
+          p_oldest: boolean;
+          p_offset: number;
+          p_limit: number;
+        };
+        Returns: Omit<ClientOrderList, 'nextCursor'>;
+      };
     };
     Enums: {
       user_role: UserRole;

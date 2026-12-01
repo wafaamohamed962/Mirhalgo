@@ -87,3 +87,9 @@ const perUser = (name: string, windowMs: number, limit: number) =>
 export const uploadLimit = perUser('upload', HOUR, 60);
 export const draftSaveLimit = perUser('draft-save', MINUTE, 60);
 export const orderSubmitLimit = perUser('order-submit', HOUR, 10);
+
+// MW_005 spec §8: submit + edit share one budget per company; replies per company;
+// questions per client
+export const offerWriteLimit = perUser('offer-write', HOUR, 30);
+export const inquiryReplyLimit = perUser('inquiry-reply', HOUR, 60);
+export const inquiryAskLimit = perUser('inquiry-ask', HOUR, 20);

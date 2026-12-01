@@ -5,6 +5,7 @@ import { config } from './config.js';
 import { HttpError, errorHandler, notFound } from './middleware/errorHandler.js';
 import { authRouter } from './routes/auth.js';
 import { companiesRouter } from './routes/companies.js';
+import { companyRouter } from './routes/company.js';
 import { contactRouter } from './routes/contact.js';
 import { healthRouter } from './routes/health.js';
 import { meRouter } from './routes/me.js';
@@ -37,6 +38,7 @@ export function createApp() {
   app.use('/api/health', healthRouter);
   app.use('/api/auth', authRouter);
   app.use('/api/companies', companiesRouter);
+  app.use('/api/company', companyRouter);
   app.use('/api/contact', contactRouter);
   app.use('/api/reference', referenceRouter);
   app.use('/api/me', meRouter);
