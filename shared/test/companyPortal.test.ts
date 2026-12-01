@@ -10,6 +10,7 @@ import {
   offerInputSchema,
   offerSchemas,
   orderSchema,
+  splitClientData,
   toCompanyOrder,
   type Order,
 } from '../src/index.js';
@@ -74,7 +75,7 @@ describe('categories and templates', () => {
   });
 });
 
-describe('toCompanyOrder (privacy, spec B1)', () => {
+describe('toCompanyOrder / splitClientData (privacy, MW_005 spec §5)', () => {
   const CONTACT_VALUES = ['Wafaa Mohamed', '+201012345678', 'Nile Imports'];
 
   it.each([
@@ -92,6 +93,41 @@ describe('toCompanyOrder (privacy, spec B1)', () => {
     },
   );
 
+  it('removes every street address; airports, countries and cities stay', () => {
+    const visible = toCompanyOrder(order(air));
+    if (visible.service !== 'international') throw new Error('expected international');
+    const json = JSON.stringify(visible);
+    expect(json).not.toContain('Abbas El Akkad');
+    expect(json).not.toContain('Al Hamra District');
+    expect(visible.shipment).not.toHaveProperty('pickupAddress');
+    expect(visible.shipment).not.toHaveProperty('deliveryAddress');
+    expect(visible.shipment.origin).toEqual(order(air).shipment.origin);
+  });
+
+  it('the winner gets the removed data back: contact, receiver and addresses', () => {
+    const china = order(chinaManual);
+    if (china.service !== 'china') throw new Error('expected china');
+    const { client } = splitClientData(china);
+    expect(client).toEqual({
+      name: china.contact.fullName,
+      phone: china.contact.phone,
+      whatsapp: china.contact.phone,
+      businessName: null,
+      receiverName: china.delivery.receiverName,
+      receiverPhone: china.delivery.receiverPhone,
+      addresses: [{ field: 'address', value: 'Building 4, Street 9, Maadi' }],
+    });
+    const { client: airClient } = splitClientData(order(air));
+    expect(airClient.addresses.map((a) => a.field)).toEqual(['pickupAddress', 'deliveryAddress']);
+  });
+
+  it('never changes the order it is given', () => {
+    const china = order(chinaManual);
+    const copy = structuredClone(china);
+    splitClientData(china);
+    expect(china).toEqual(copy);
+  });
+
   it('keeps everything a company needs to quote', () => {
     const visible = toCompanyOrder(order(chinaManual));
     if (visible.service !== 'china') throw new Error('expected china');
@@ -99,7 +135,6 @@ describe('toCompanyOrder (privacy, spec B1)', () => {
       shippingMethod: 'sea',
       country: { id: 'EG' },
       city: { id: 'EG-CAIRO' },
-      address: 'Building 4, Street 9, Maadi',
     });
     expect(visible.order.products).toHaveLength(2);
     expect(categoryOf(visible)).toBe('chinese_sites');

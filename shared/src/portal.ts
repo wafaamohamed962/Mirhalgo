@@ -52,6 +52,7 @@ export const ORDER_STATUSES = [
   'offers_received',
   'awaiting_approval',
   'in_progress',
+  'delivered',
   'completed',
   'cancelled',
   'rejected',
@@ -65,6 +66,7 @@ export const ORDER_TABS = [
   'offers_received',
   'awaiting_approval',
   'in_progress',
+  'delivered',
   'completed',
   'closed',
 ] as const;
@@ -92,11 +94,13 @@ export const TIMELINE_STEPS = [
   'selected',
   'approved',
   'in_progress',
+  'delivered',
   'completed',
 ] as const;
 export type TimelineStep = (typeof TIMELINE_STEPS)[number];
 
-export type OfferStatus = 'pending' | 'selected' | 'approved' | 'rejected';
+/** MW_002 mock offers (replaced by `ClientOffer` in MW_005 B2). */
+export type MockOfferStatus = 'pending' | 'selected' | 'approved' | 'rejected';
 
 /** Offers are anonymous: "MirhalGo Partner #001" (spec B4). */
 export type Offer = {
@@ -109,7 +113,7 @@ export type Offer = {
   /** i18n keys under `portal.offers.includes.*`. */
   includes: string[];
   notes: string;
-  status: OfferStatus;
+  status: MockOfferStatus;
 };
 
 export type OrderDetails = OrderSummary & {

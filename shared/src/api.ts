@@ -42,6 +42,13 @@ export const ERROR_CODES = [
   'OFFER_NOT_EDITABLE',
   'ORDER_NOT_OPEN',
   'INQUIRY_ALREADY_REPLIED',
+  // marketplace (MW_005): an offer already accepted / rejected / closed, an order past the step
+  // the action needs, a question on a closed offer
+  'OFFER_ALREADY_DECIDED',
+  'ORDER_NOT_CANCELLABLE',
+  'ORDER_NOT_IN_PROGRESS',
+  'ORDER_NOT_DELIVERED',
+  'INQUIRY_NOT_ALLOWED',
   'INTERNAL',
   'NETWORK_ERROR',
   // client-side: a required VITE_* variable is missing (see frontend/src/lib/env.ts)

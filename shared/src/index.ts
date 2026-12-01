@@ -19,3 +19,5 @@ export * from './schemas/drafts.js';
 export * from './schemas/orders.js';
 export * from './companyPortal.js';
 export * from './schemas/companyPortal.js';
+export * from './marketplace.js';
+export * from './schemas/marketplace.js';
