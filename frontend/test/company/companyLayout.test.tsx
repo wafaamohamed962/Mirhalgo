@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { SERVICE_CATEGORIES } from '@mirhalgo/shared';
+import { SERVICE_CATEGORIES, type CompanyDashboard } from '@mirhalgo/shared';
 import i18n from '../../src/i18n';
 import '../../src/i18n/company';
 import { AuthContext, type AuthContextValue } from '../../src/features/auth/authContext';
@@ -13,9 +13,9 @@ import { CATEGORY_LOOK, categoryStripe } from '../../src/features/companyPortal/
 import { clearSeen, useSeen } from '../../src/features/companyPortal/seen';
 import { useOfferTotal } from '../../src/features/companyPortal/companyFormat';
 import { useMoney } from '../../src/lib/money';
-import { renderCompany, resetCompanyMocks, server, signOut } from './renderCompany';
+import { companyFetch, renderCompany, resetCompanyMocks, server, signOut } from './renderCompany';
 
-/* Company portal shell (MW_004 B2): sidebar, badges, top bar, drawer, Back, categories, New. */
+/* Company portal shell (MW_004 B2, MW_005): sidebar, badges, top bar, drawer, Back, categories, New. */
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 afterAll(() => server.close());
@@ -29,6 +29,7 @@ const sidebar = () => within(screen.getAllByRole('navigation', { name: 'Company 
 
 describe('layout', () => {
   it('sidebar: brand, the 6 sections in order, 3 count badges with their meaning', async () => {
+    const { counts } = await companyFetch<CompanyDashboard>('/dashboard');
     renderCompany('/company/overview');
     expect(screen.getByText('MirhalGo — Partner Companies Portal')).toBeInTheDocument();
     const links = sidebar().getAllByRole('link');
@@ -40,29 +41,45 @@ describe('layout', () => {
       '/company/inquiries',
       '/company/settings',
     ]);
-    // the counts come from GET /company/dashboard (mock state)
+    // the counts come from GET /company/dashboard (the counts block of the real API)
     expect(
       await sidebar().findByRole(
         'link',
-        { name: /Client inquiries\s*6\s+inquiries awaiting reply/ },
+        {
+          name: new RegExp(
+            `Client inquiries\\s*${counts.inquiriesAwaiting}\\s+inquiries awaiting reply`,
+          ),
+        },
         // the first request also loads the Supabase client (the token)
         { timeout: 5000 },
       ),
     ).toBeInTheDocument();
     expect(
       sidebar().getByRole('link', {
-        name: /Available requests\s*\d+\s+requests without our offer/,
+        name: new RegExp(
+          `Available requests\\s*${counts.requestsWithoutOffer}\\s+requests without our offer`,
+        ),
       }),
     ).toBeInTheDocument();
     expect(
-      sidebar().getByRole('link', { name: /Our submitted offers\s*\d+\s+offers under review/ }),
+      sidebar().getByRole('link', {
+        name: new RegExp(
+          `Our submitted offers\\s*${counts.offersUnderReview}\\s+offers awaiting the client response`,
+        ),
+      }),
     ).toBeInTheDocument();
     expect(sidebar().getByRole('link', { name: 'Competitor offers' })).toBeInTheDocument();
   });
 
-  it('top bar: welcome with the alias, approved status, language switch; company block + logout', async () => {
+  it('top bar: welcome with the legal name (no alias in the real account), approved status, language switch; company block + logout', async () => {
     renderCompany('/company/overview');
-    expect(await screen.findByText('Welcome, الناقل الذهبي')).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        'Welcome, أليكس إكسبريس للشحن الدولي واللوجستيات',
+        {},
+        { timeout: 5000 },
+      ),
+    ).toBeInTheDocument();
     expect(screen.getByText('Approved account')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'التبديل إلى العربية' })).toBeInTheDocument();
     // sidebar bottom: display name + login email

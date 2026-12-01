@@ -22,7 +22,7 @@
     },
     "badges": {
       "requests": "requests without our offer",
-      "offers": "offers under review",
+      "offers": "offers awaiting the client response",
       "inquiries": "inquiries awaiting reply"
     },
     "categories": {
@@ -39,13 +39,16 @@
     "onOrder": "On request {{id}}",
     "suspended": "The platform administration has suspended offer submission for your account. Please contact support.",
     "offerStatus": {
-      "under_review": "Under review",
+      "submitted": "Awaiting client response",
       "accepted": "Accepted",
-      "rejected": "Rejected"
+      "rejected": "Rejected",
+      "not_selected": "Not selected",
+      "order_cancelled": "Order cancelled"
     },
     "orderStatus": {
-      "open": "Accepting offers",
-      "awarded": "Offer accepted",
+      "open": "Receiving offers",
+      "in_progress": "In progress",
+      "delivered": "Delivered, awaiting client confirmation",
       "completed": "Completed",
       "cancelled": "Cancelled"
     },
@@ -58,9 +61,7 @@
         "offersSubmitted": "Offers submitted",
         "offersAccepted": "Offers accepted",
         "offersRejected": "Offers rejected",
-        "completedOrders": "Completed orders",
-        "avgResponseHours": "Average response time",
-        "onTimeRate": "On-time delivery rate"
+        "completedOrders": "Completed orders"
       },
       "viewAll": "View all",
       "awaitingOffer": {
@@ -79,20 +80,27 @@
         "title": "Recent account activity",
         "empty": "No account activity yet."
       },
-      "hoursUnit": "h"
+      "period": {
+        "label": "Period",
+        "all": "All time",
+        "month": "This month",
+        "30d": "Last 30 days"
+      },
+      "kpiLink": "{{label}}: view offers",
+      "blockError": "This section could not be loaded."
     },
     "activity": {
+      "request_matched": "A new request matching your services arrived: {{orderId}}.",
       "offer_submitted": "Offer {{offerId}} was submitted on request {{orderId}}.",
       "offer_updated": "Offer {{offerId}} on request {{orderId}} was edited.",
-      "offer_accepted": "Offer {{offerId}} on request {{orderId}} was accepted.",
-      "offer_rejected": "Offer {{offerId}} on request {{orderId}} was rejected.",
+      "offer_accepted": "The client accepted offer {{offerId}} on request {{orderId}}.",
+      "offer_rejected": "The client rejected offer {{offerId}} on request {{orderId}}.",
+      "offer_not_selected": "Offer {{offerId}} was not selected: the client accepted another offer on request {{orderId}}.",
+      "order_cancelled": "The client cancelled request {{orderId}}.",
       "inquiry_received": "Inquiry {{inquiryId}} arrived on request {{orderId}}.",
       "inquiry_replied": "A reply was sent to inquiry {{inquiryId}}.",
-      "request_assigned": "The platform administration assigned request {{orderId}} to your company.",
-      "privacy_on": "Hiding our offers from competitor companies was turned on.",
-      "privacy_off": "Hiding our offers from competitor companies was turned off.",
-      "contact_updated": "The contact details were updated.",
-      "password_changed": "The password was changed."
+      "order_delivered": "Request {{orderId}} was marked as delivered.",
+      "order_completed": "Request {{orderId}} was completed."
     },
     "templates": {
       "sea": "Sea freight & customs",
@@ -102,7 +110,7 @@
       "china": "China purchasing & shipping"
     },
     "requests": {
-      "note": "Only requests that the platform administration has assigned to you, based on your approved activity category, appear here.",
+      "note": "Open requests that match your approved services appear here as soon as the client sends them.",
       "search": "Search requests",
       "searchPlaceholder": "Order ID or service type",
       "columns": {
@@ -114,17 +122,27 @@
         "actions": "Actions"
       },
       "youHave": "(you have {{count}})",
-      "compareOffers": "Compare the offers on request {{id}} ({{count}})",
       "details": "Details",
       "detailsFor": "Details of request {{id}}",
       "submitAdditional": "Submit additional offer",
-      "empty": "No requests are assigned to you right now.",
+      "empty": "No open requests match your services right now.",
       "noResults": "No requests match your search."
     },
     "details": {
       "title": "Request {{id}} details",
       "privacy": "The client’s contact details are hidden. All communication goes through the platform after offer approval.",
-      "attachments": "Attachments"
+      "attachments": "Attachments",
+      "client": {
+        "title": "Client details",
+        "note": "Only your company sees these details, after the client accepted your offer.",
+        "name": "Name",
+        "phone": "Phone",
+        "whatsapp": "WhatsApp",
+        "businessName": "Business name",
+        "receiverName": "Receiver name",
+        "receiverPhone": "Receiver phone",
+        "address": "Address"
+      }
     },
     "comparison": {
       "title": "Price comparison — request {{id}}",
@@ -146,7 +164,7 @@
       "title": "Submit an offer on request {{id}}",
       "editTitle": "Edit offer {{id}}",
       "intro": "Every template field is optional; the total cost is required. You can type the numbers in Arabic or English digits.",
-      "editNote": "An offer can be edited while it is under review, and it stays under review after saving.",
+      "editNote": "An offer can be edited while it awaits the client response and the request is still receiving offers.",
       "optional": "(optional)",
       "amount": "Amount",
       "currency": "Currency",
@@ -158,7 +176,7 @@
       "egpAmount": "Amount in Egyptian pounds",
       "send": "Send offer",
       "saveEdit": "Save changes",
-      "submitted": "Offer {{id}} was sent and is now under review.",
+      "submitted": "Offer {{id}} was sent and now awaits the client response.",
       "updated": "The changes to offer {{id}} were saved.",
       "leaveTitle": "Close the offer form?",
       "leaveText": "The details you entered in this offer will not be saved.",
@@ -185,12 +203,15 @@
       }
     },
     "offers": {
-      "note": "Offers can only be edited while under review. You can submit more than one offer on the same request.",
+      "note": "An offer can be edited while it awaits the client response and the request is still receiving offers. You can submit more than one offer on the same request.",
       "stats": {
-        "all": "Total",
-        "under_review": "Under review",
+        "all": "All",
+        "submitted": "Awaiting response",
         "accepted": "Accepted",
-        "rejected": "Rejected"
+        "rejected": "Rejected",
+        "not_selected": "Not selected",
+        "completed": "Completed",
+        "order_cancelled": "Order cancelled"
       },
       "filterLabel": "Filter offers by status",
       "search": "Search offers",
@@ -203,10 +224,18 @@
       "noDetails": "No template fields were filled in this offer.",
       "inDays": "days",
       "edit": "Edit offer",
-      "compare": "Compare prices",
       "rejectionReason": "Rejection reason",
       "empty": "You have not submitted any offers yet.",
-      "noResults": "No offers match your search or filter."
+      "noResults": "No offers match your search or filter.",
+      "orderStatus": "Order status",
+      "markDelivered": "Mark as delivered",
+      "markDeliveredFor": "Mark request {{id}} as delivered",
+      "deliveredConfirm": {
+        "title": "Mark request {{id}} as delivered",
+        "text": "The client will be asked to confirm receipt. Without a confirmation within 7 days, the order completes automatically.",
+        "confirm": "Yes, it was delivered"
+      },
+      "delivered": "The delivery was recorded."
     },
     "competitors": {
       "note": "Competitor names are hidden, and companies that chose to hide their offers are not shown.",
@@ -286,17 +315,7 @@
       "newPassword": "New password",
       "confirmPassword": "Confirm the new password",
       "changePassword": "Change password",
-      "passwordChanged": "The password was changed.",
-      "demo": {
-        "title": "Demo tools",
-        "note": "These tools appear in development and staging only.",
-        "suspend": "Simulate a suspension of offer submission",
-        "suspendNote": "Shows the suspended state the platform administration can set.",
-        "reset": "Reset demo data",
-        "resetTitle": "Reset the demo data?",
-        "resetText": "Every change you made on this account is deleted and the data returns to its first state.",
-        "resetDone": "The demo data was reset."
-      }
+      "passwordChanged": "The password was changed."
     }
   }
 }

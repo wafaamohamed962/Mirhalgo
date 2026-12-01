@@ -1,15 +1,18 @@
 import {
   cairoToday,
   orderSchema,
-  type CompanyOrderStatus,
-  type CompanyOfferStatus,
   type OfferTemplate,
   type OfferValues,
   type Order,
 } from '@mirhalgo/shared';
 
+/** Fixture-only statuses (the competitors page mock, MW_005: out of scope). */
+type CompanyOrderStatus = 'open' | 'awarded' | 'completed' | 'cancelled';
+type CompanyOfferStatus = 'submitted' | 'accepted' | 'rejected';
+
 /*
- * Company portal fixtures (MW_004 B1). Fictional companies, clients and orders, in formal
+ * Company portal fixtures (MW_004 B1). Since MW_005 only the Competitor offers page reads them
+ * (the rest of the portal is the real API). Fictional companies, clients and orders, in formal
  * Arabic (decision 23). Built relative to `now` the first time an account opens the portal,
  * then persisted (mocks/company/db.ts), so the demo never looks stale and survives a reload.
  * Every order is a real, valid order (the shared `orderSchema`): the details modal shows it
@@ -39,8 +42,6 @@ export const SELF_DEFAULTS = {
   contactPhone: '+201000000001',
   offerSubmission: 'allowed' as const,
   hideOffers: false,
-  /** On-time delivery rate: no delivery data in this task (plan Q17). */
-  onTimeRate: 94,
 };
 
 // ── clients (removed from every company response by toCompanyOrder) ─────────────────────
@@ -265,22 +266,22 @@ const NOT_ASSIGNED_TO_US = new Set([5, 9, 19, 24, 27]);
 
 /** Our offers: order index → statuses (one order has two offers: several are allowed). */
 const OUR_OFFERS: Record<number, CompanyOfferStatus[]> = {
-  1: ['under_review'],
-  2: ['under_review'],
-  4: ['under_review'],
-  6: ['under_review'],
+  1: ['submitted'],
+  2: ['submitted'],
+  4: ['submitted'],
+  6: ['submitted'],
   7: ['rejected'],
-  8: ['rejected', 'under_review'],
-  10: ['under_review'],
-  13: ['under_review'],
+  8: ['rejected', 'submitted'],
+  10: ['submitted'],
+  13: ['submitted'],
   14: ['accepted'],
   17: ['rejected'],
-  18: ['under_review'],
+  18: ['submitted'],
   20: ['accepted'],
-  21: ['under_review'],
-  22: ['under_review'],
+  21: ['submitted'],
+  22: ['submitted'],
   23: ['accepted'],
-  25: ['under_review'],
+  25: ['submitted'],
   26: ['rejected'],
 };
 const REJECTION_REASONS = [
@@ -502,7 +503,7 @@ export function buildFixtures(now = Date.now()) {
         id: nextOfferId(),
         orderId: id,
         companyId,
-        status: accepted ? 'accepted' : decided ? 'rejected' : 'under_review',
+        status: accepted ? 'accepted' : decided ? 'rejected' : 'submitted',
         createdAt: iso(at),
         updatedAt: iso(at),
         rejectionReason: decided && !accepted ? REJECTION_REASONS[0]! : null,

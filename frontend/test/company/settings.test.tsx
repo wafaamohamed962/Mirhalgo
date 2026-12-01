@@ -1,16 +1,14 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import type { CompanyAccount, CompanyDashboard } from '@mirhalgo/shared';
-import {
-  ACCOUNT_ID,
-  companyFetch,
-  renderCompany,
-  resetCompanyMocks,
-  server,
-} from './renderCompany';
+import type { CompanyAccount } from '@mirhalgo/shared';
+import { companyFetch, fakeApi, renderCompany, resetCompanyMocks, server } from './renderCompany';
 
-/* Account settings (MW_004 spec B9) + the demo tools (dev / staging only). */
+/*
+ * Account settings (MW_004 spec B9, MW_005 plan Q2 + Q3): the identity and the submission
+ * status come from the real API; the saves stay mocked (answered with the real account + the
+ * change, forgotten on reload); no demo tools any more.
+ */
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 afterAll(() => server.close());
@@ -19,8 +17,8 @@ beforeEach(() => {
   localStorage.clear();
 });
 
-const block = async (name: string) => within(await screen.findByRole('region', { name }));
-const lastActivity = async () => (await companyFetch<CompanyDashboard>('/dashboard')).activity[0];
+const block = async (name: string) =>
+  within(await screen.findByRole('region', { name }, { timeout: 5000 }));
 
 describe('Account settings', { timeout: 20_000 }, () => {
   it('company data: legal name and activity read-only; contact email / phone validated and saved', async () => {
@@ -43,11 +41,14 @@ describe('Account settings', { timeout: 20_000 }, () => {
     await user.type(email, 'ops@alex.example');
     await user.click(company.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText('The contact details were saved.')).toBeInTheDocument();
-    expect((await companyFetch<CompanyAccount>('/me')).contactEmail).toBe('ops@alex.example');
-    expect(await lastActivity()).toMatchObject({ type: 'contact_updated' });
+    expect(email).toHaveValue('ops@alex.example');
+    // mocked save (plan Q2): the real account is unchanged
+    expect((await companyFetch<CompanyAccount>('/me')).contactEmail).toBe(
+      'demo.company@mirhalgo.com',
+    );
   });
 
-  it('offer privacy: the switch saves, shows a toast and is logged', async () => {
+  it('offer privacy: the switch saves and shows a toast', async () => {
     const user = userEvent.setup();
     renderCompany('/company/settings');
     const privacy = await block('Offer privacy');
@@ -60,22 +61,23 @@ describe('Account settings', { timeout: 20_000 }, () => {
     expect(
       await screen.findByText('Your offers are now hidden from competitor companies.'),
     ).toBeInTheDocument();
-    expect((await companyFetch<CompanyAccount>('/me')).hideOffers).toBe(true);
-    expect(await lastActivity()).toMatchObject({ type: 'privacy_changed', hideOffers: true });
     await waitFor(() => expect(privacy.getByRole('switch')).toBeChecked());
   });
 
-  it('offer submission status: read-only, set by the administration (here: the demo switch)', async () => {
-    const user = userEvent.setup();
+  it('offer submission status: read-only, from the real account (set with approve-company)', async () => {
+    fakeApi().helpers.setOfferSubmission('suspended');
     renderCompany('/company/settings');
     const status = await block('Offer submission status');
-    expect(status.getByText('Allowed')).toBeInTheDocument();
-    expect(status.queryByRole('switch')).not.toBeInTheDocument();
-    const demo = await block('Demo tools');
-    await user.click(
-      demo.getByRole('switch', { name: 'Simulate a suspension of offer submission' }),
-    );
     expect(await status.findByText('Suspended')).toBeInTheDocument();
+    expect(status.queryByRole('switch')).not.toBeInTheDocument();
+  });
+
+  it('no demo tools: no reset and no suspension switch', async () => {
+    renderCompany('/company/settings');
+    expect(await screen.findByRole('region', { name: 'Password' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Demo tools' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Reset demo data' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: /Simulate/ })).not.toBeInTheDocument();
   });
 
   it('password: current + new + confirm, the sign-up policy; a wrong current password fails', async () => {
@@ -100,30 +102,5 @@ describe('Account settings', { timeout: 20_000 }, () => {
     await user.click(password.getByRole('button', { name: 'Change password' }));
     expect(await screen.findByText('The password was changed.')).toBeInTheDocument();
     await waitFor(() => expect(password.getByLabelText(/^Current password/)).toHaveValue(''));
-  });
-
-  it('demo tools: "Reset demo data" asks, then restores the first state and the "New" badges', async () => {
-    const user = userEvent.setup();
-    await companyFetch('/settings/privacy', {
-      method: 'PATCH',
-      body: JSON.stringify({ hideOffers: true }),
-    });
-    localStorage.setItem(
-      `mirhalgo.companySeen.v1.${ACCOUNT_ID}`,
-      JSON.stringify({ request: ['MG1029'] }),
-    );
-    renderCompany('/company/settings');
-    const demo = await block('Demo tools');
-    await user.click(demo.getByRole('button', { name: 'Reset demo data' }));
-    const confirm = within(await screen.findByRole('dialog', { name: 'Reset the demo data?' }));
-    await user.click(confirm.getByRole('button', { name: 'Reset demo data' }));
-    expect(await screen.findByText('The demo data was reset.')).toBeInTheDocument();
-    expect((await companyFetch<CompanyAccount>('/me')).hideOffers).toBe(false);
-    expect(localStorage.getItem(`mirhalgo.companySeen.v1.${ACCOUNT_ID}`)).toBeNull();
-    await waitFor(() =>
-      expect(
-        within(screen.getByRole('region', { name: 'Offer privacy' })).getByRole('switch'),
-      ).not.toBeChecked(),
-    );
   });
 });

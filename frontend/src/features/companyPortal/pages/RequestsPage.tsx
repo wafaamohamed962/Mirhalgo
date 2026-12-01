@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { Inbox, SearchX } from 'lucide-react';
-import type { CompanyRequest } from '@mirhalgo/shared';
+import { isOrderOpen, type CompanyRequest } from '@mirhalgo/shared';
 import { Alert, Button, EmptyState, QueryState } from '../../../components/ui';
 import { useDateFormat } from '../../../lib/dateFormat';
 import { useQuerySearch } from '../../../lib/useUrlState';
@@ -10,50 +10,30 @@ import { useCompanyAccount, useCompanyRequests } from '../../../services/api/com
 import { CategoryChip, CategoryIcon } from '../categories';
 import { categoryStripe } from '../categoryLook';
 import { formatNumber } from '../companyFormat';
-import { ComparisonModal } from '../components/ComparisonModal';
 import { CompanyPageHeader, NewBadge } from '../components/common';
 import { OrderDetailsModal } from '../components/OrderDetailsModal';
 import { SearchBox } from '../components/SearchBox';
 import { CompanyOrderStatusBadge } from '../components/StatusBadges';
 import { OfferModalRoute } from '../offers/OfferModalRoute';
-import { useSeen } from '../seen';
 import { useUrlModals } from '../urlModal';
 
 /*
- * Available requests (MW_004 spec B4): published orders assigned to this company, newest
- * first, searchable by order id or service. Details, the comparison and the offer form are
- * modals whose state is in the URL (?order=, ?compare=, ?offer=new).
+ * Available requests (MW_004 spec B4, MW_005 §5): open orders matched to this company, newest
+ * first, searchable by order id or service. "New" until the company opens one (server side).
+ * Details and the offer form are modals whose state is in the URL (?order=, ?offer=new).
  */
 
 type Actions = {
   suspended: boolean;
   openDetails: (id: string) => void;
   openOffer: (id: string) => void;
-  openCompare: (id: string) => void;
 };
 
-function OffersCount({
-  request,
-  openCompare,
-}: { request: CompanyRequest } & Pick<Actions, 'openCompare'>) {
+function OffersCount({ request }: { request: CompanyRequest }) {
   const { t } = useTranslation();
   return (
     <span className="flex flex-col items-start gap-0.5">
-      {request.offersCount > 0 ? (
-        <button
-          type="button"
-          onClick={() => openCompare(request.id)}
-          aria-label={t('companyPortal.requests.compareOffers', {
-            count: request.offersCount,
-            id: request.id,
-          })}
-          className="min-h-11 rounded-sm px-2 font-semibold text-link underline-offset-2 hover:underline"
-        >
-          {formatNumber(request.offersCount)}
-        </button>
-      ) : (
-        <span className="px-2">{formatNumber(0)}</span>
-      )}
+      <span className="px-2 font-semibold">{formatNumber(request.offersCount)}</span>
       {request.ourOffersCount > 0 && (
         <span className="px-2 text-caption text-muted">
           {t('companyPortal.requests.youHave', { count: request.ourOffersCount })}
@@ -68,7 +48,7 @@ function RowActions({
   suspended,
   openDetails,
   openOffer,
-}: { request: CompanyRequest } & Omit<Actions, 'openCompare'>) {
+}: { request: CompanyRequest } & Actions) {
   const { t } = useTranslation();
   const label =
     request.ourOffersCount > 0
@@ -85,7 +65,7 @@ function RowActions({
       >
         {t('companyPortal.requests.details')}
       </Button>
-      {request.status === 'open' && (
+      {isOrderOpen(request.status) && (
         <Button
           shape="form"
           className="h-11 px-4 text-small"
@@ -101,14 +81,13 @@ function RowActions({
 }
 
 function OrderId({ request }: { request: CompanyRequest }) {
-  const { isNew } = useSeen();
   return (
     <span className="flex items-center gap-3">
       <CategoryIcon category={request.category} />
       <span dir="ltr" className="font-semibold whitespace-nowrap text-heading">
         {request.id}
       </span>
-      {isNew('request', request.id) && <NewBadge />}
+      {request.isNew && <NewBadge />}
     </span>
   );
 }
@@ -145,7 +124,7 @@ function RequestsTable({ requests, ...actions }: { requests: CompanyRequest[] } 
                   <CategoryChip category={request.category} />
                 </td>
                 <td className="p-3">
-                  <OffersCount request={request} openCompare={actions.openCompare} />
+                  <OffersCount request={request} />
                 </td>
                 <td className="p-3">
                   <CompanyOrderStatusBadge status={request.status} />
@@ -177,7 +156,7 @@ function RequestsTable({ requests, ...actions }: { requests: CompanyRequest[] } 
             </div>
             <div className="flex items-center gap-2 text-small">
               <span className="text-muted">{t('companyPortal.requests.columns.offers')}:</span>
-              <OffersCount request={request} openCompare={actions.openCompare} />
+              <OffersCount request={request} />
             </div>
             <RowActions request={request} {...actions} />
           </li>
@@ -194,7 +173,6 @@ export default function RequestsPage() {
   const { input, setInput, search } = useQuerySearch('search');
   const { params, open, close } = useUrlModals();
   const orderId = params.get('order');
-  const compareId = params.get('compare');
   const offerFor = params.get('offer') === 'new' ? orderId : null;
 
   // search by order id or service type (the category name in the current language)
@@ -208,7 +186,6 @@ export default function RequestsPage() {
     suspended,
     openDetails: (id) => open({ order: id }),
     openOffer: (id) => open({ order: id, offer: 'new' }),
-    openCompare: (id) => open({ compare: id }),
   };
 
   return (
@@ -250,7 +227,6 @@ export default function RequestsPage() {
         />
       )}
       {offerFor && <OfferModalRoute orderId={offerFor} onClose={() => close(['order', 'offer'])} />}
-      {compareId && <ComparisonModal orderId={compareId} onClose={() => close(['compare'])} />}
     </>
   );
 }

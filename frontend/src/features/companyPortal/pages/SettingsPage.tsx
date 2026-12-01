@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Controller } from 'react-hook-form';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -11,9 +11,7 @@ import {
   type CompanyContactInput,
 } from '@mirhalgo/shared';
 import {
-  Alert,
   Button,
-  ConfirmDialog,
   Input,
   PasswordInput,
   PhoneInput,
@@ -22,21 +20,18 @@ import {
   cardClasses,
 } from '../../../components/ui';
 import { errorKey } from '../../../lib/apiClient';
-import { flags } from '../../../lib/env';
 import { hasChanges, useZodForm } from '../../../lib/forms';
 import { useUnsavedChangesGuard } from '../../../lib/useUnsavedChangesGuard';
 import { companyApi } from '../../../services/api/company';
 import { companyKeys, useCompanyAccount } from '../../../services/api/companyQueries';
-import { useAuth } from '../../auth/hooks/useAuth';
 import { StatusPill } from '../../portal/components/StatusBadge';
 import { CompanyPageHeader } from '../components/common';
-import { clearSeen } from '../seen';
 
 /*
  * Account settings (MW_004 spec B9): company data (contact email / phone editable, validated),
  * offer privacy, the offer submission status (set by the administration), the password
- * (current + new + confirm, the sign-up policy; mocked in this task) and, in dev / staging
- * only, the demo tools.
+ * (current + new + confirm, the sign-up policy). The saves stay mocked (MW_005 plan Q2); the
+ * submission status is real and set with `approve-company --suspend | --allow` (plan Q3).
  */
 
 function Block({ title, children }: { title: string; children: ReactNode }) {
@@ -241,66 +236,6 @@ function Password() {
   );
 }
 
-/** Dev / staging only (spec B1, B9): reset the demo data; simulate a suspension (plan Q11). */
-function DemoTools({ account }: { account: CompanyAccount }) {
-  const { t } = useTranslation();
-  const accountId = useAuth().session?.user.id ?? '';
-  const queryClient = useQueryClient();
-  const [confirm, setConfirm] = useState(false);
-  const reset = useMutation({
-    mutationFn: companyApi.demo.reset,
-    onSuccess: async () => {
-      clearSeen(accountId); // "New" badges start again too
-      await queryClient.resetQueries({ queryKey: companyKeys.all });
-      toast.success(t('companyPortal.settings.demo.resetDone'));
-    },
-    onError: (error) => toast.error(t(errorKey(error))),
-  });
-  const suspend = useMutation({
-    mutationFn: (suspended: boolean) =>
-      companyApi.demo.setOfferSubmission(suspended ? 'suspended' : 'allowed'),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: companyKeys.all }),
-    onError: (error) => toast.error(t(errorKey(error))),
-  });
-  return (
-    <Block title={t('companyPortal.settings.demo.title')}>
-      <Alert tone="info">{t('companyPortal.settings.demo.note')}</Alert>
-      <div className="flex flex-col gap-2">
-        <Switch
-          label={t('companyPortal.settings.demo.suspend')}
-          checked={suspend.isPending ? suspend.variables : account.offerSubmission === 'suspended'}
-          disabled={suspend.isPending}
-          onChange={(event) => suspend.mutate(event.target.checked)}
-        />
-        <p className="text-small text-muted">{t('companyPortal.settings.demo.suspendNote')}</p>
-      </div>
-      <Button
-        variant="danger"
-        shape="form"
-        className="self-start justify-self-start"
-        loading={reset.isPending}
-        onClick={() => setConfirm(true)}
-      >
-        {t('companyPortal.settings.demo.reset')}
-      </Button>
-      {confirm && (
-        <ConfirmDialog
-          title={t('companyPortal.settings.demo.resetTitle')}
-          description={t('companyPortal.settings.demo.resetText')}
-          confirmLabel={t('companyPortal.settings.demo.reset')}
-          cancelLabel={t('ui.cancel')}
-          tone="danger"
-          onConfirm={() => {
-            setConfirm(false);
-            reset.mutate();
-          }}
-          onCancel={() => setConfirm(false)}
-        />
-      )}
-    </Block>
-  );
-}
-
 export default function SettingsPage() {
   const { t } = useTranslation();
   const account = useCompanyAccount();
@@ -314,7 +249,6 @@ export default function SettingsPage() {
             <OfferPrivacy account={data} />
             <SubmissionStatus account={data} />
             <Password />
-            {flags.demoTools && <DemoTools account={data} />}
           </div>
         )}
       </QueryState>

@@ -56,7 +56,7 @@ export default defineConfig({
       reuseExistingServer: false,
       timeout: 180_000,
       // like the preview: mocks on, and the company portal demo tools (MW_004)
-      env: { ...env, VITE_USE_MOCKS: 'true', VITE_DEMO_TOOLS: 'true' },
+      env: { ...env, VITE_USE_MOCKS: 'true' },
     },
   ],
 });

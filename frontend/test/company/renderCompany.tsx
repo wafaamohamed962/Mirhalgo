@@ -16,10 +16,13 @@ import RequestsPage from '../../src/features/companyPortal/pages/RequestsPage';
 import SettingsPage from '../../src/features/companyPortal/pages/SettingsPage';
 import { createCompanyStore, type KeyValueStorage } from '../../src/mocks/company/db';
 import { createCompanyHandlers } from '../../src/mocks/company/handlers';
+import { createFakeCompanyApi, type FakeCompanyApi } from './fakeCompanyApi';
 
 /*
- * Company portal test harness (MW_004 B2+): the real layout and pages over the company mock
- * API (latency 0), like the customer portal's renderPortal.
+ * Company portal test harness (MW_004 B2+, MW_005): the real layout and pages over
+ * - a fake of the REAL company API (fakeCompanyApi.ts: dashboard, requests, offers, inquiries),
+ * - the mocks that stay in the app for the out-of-scope parts (competitors, settings saves),
+ * like the customer portal's renderPortal.
  */
 
 export const ACCOUNT_ID = 'company-a';
@@ -38,7 +41,7 @@ const ACCESS_TOKEN = [
   'sig',
 ].join('.');
 
-/** Calls the company mock API as the logged-in company (to prepare a test's state). */
+/** Calls the company API (fake + mocks) as the logged-in company (to prepare a test's state). */
 export async function companyFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(`http://api.test/api/company${path}`, {
     ...init,
@@ -57,11 +60,45 @@ export function memoryStorage(): KeyValueStorage {
   };
 }
 
-/** Fresh mock state for each test. */
+let current: FakeCompanyApi | null = null;
+/** The fake real API of the current test: its state and the client / admin helpers. */
+export function fakeApi(): FakeCompanyApi {
+  if (!current) throw new Error('call resetCompanyMocks() first');
+  return current;
+}
+
+/**
+ * The settings mocks read the real account with msw bypass(), which skips every handler (it
+ * would go to the network). In tests that one call is sent back through MSW without the
+ * bypass marker, so the fake API answers it like the real backend would.
+ */
+let wrappedFetch: typeof fetch | null = null;
+function answerBypassedAccount() {
+  if (globalThis.fetch === wrappedFetch) return;
+  const next = globalThis.fetch;
+  wrappedFetch = (input, init) => {
+    if (
+      input instanceof Request &&
+      (input.headers.get('accept') ?? '').includes('msw/passthrough')
+    ) {
+      if (new URL(input.url).pathname.endsWith('/api/company/me')) {
+        const authorization = input.headers.get('authorization') ?? '';
+        return next(new Request(input.url, { headers: { authorization } }));
+      }
+    }
+    return next(input, init);
+  };
+  globalThis.fetch = wrappedFetch;
+}
+
+/** Fresh fake API + mock state for each test (call after server.listen()). */
 export function resetCompanyMocks() {
+  current = createFakeCompanyApi();
   server.resetHandlers(
+    ...current.handlers,
     ...createCompanyHandlers(createCompanyStore(memoryStorage()), { latency: 0 }),
   );
+  answerBypassedAccount();
 }
 
 /** A stored supabase-js session, so apiRequest sends the company's Bearer token. */

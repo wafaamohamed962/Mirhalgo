@@ -1,50 +1,68 @@
 import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { ChevronDown, SearchX, Send } from 'lucide-react';
 import {
-  COMPANY_OFFER_STATUSES,
+  COMPANY_OFFER_FILTERS,
+  isOrderOpen,
   type CompanyOffer,
-  type CompanyOfferStatus,
-  type CompanyRequest,
+  type CompanyOfferFilter,
+  type OfferStatus,
 } from '@mirhalgo/shared';
-import { Alert, Button, EmptyState, QueryState, Tabs } from '../../../components/ui';
+import { Alert, Button, ConfirmDialog, EmptyState, QueryState, Tabs } from '../../../components/ui';
 import { tabPanelProps } from '../../../components/ui/tabPanel';
 import { useDateFormat } from '../../../lib/dateFormat';
 import { normalizeSearch } from '../../../lib/search';
 import { useQueryParam, useQuerySearch } from '../../../lib/useUrlState';
 import { cn } from '../../../lib/utils';
+import { companyApi } from '../../../services/api/company';
 import {
+  companyKeys,
   useCompanyAccount,
   useCompanyOffers,
-  useCompanyRequests,
 } from '../../../services/api/companyQueries';
+import { useApiMutation } from '../../../services/api/queries';
 import { CategoryChip, CategoryIcon } from '../categories';
 import { formatNumber, useOfferTotal } from '../companyFormat';
-import { ComparisonModal } from '../components/ComparisonModal';
 import { CompanyPageHeader, NewBadge } from '../components/common';
 import { OrderDetailsModal } from '../components/OrderDetailsModal';
 import { SearchBox } from '../components/SearchBox';
-import { OfferStatusBadge } from '../components/StatusBadges';
+import { CompanyOrderStatusBadge, OfferStatusBadge } from '../components/StatusBadges';
 import { OfferModal } from '../offers/OfferModal';
 import { useOfferRows } from '../offers/useOfferRows';
 import { useSeen } from '../seen';
 import { useUrlModals } from '../urlModal';
 
 /*
- * Our submitted offers (MW_004 spec B6): stats, a status filter and a search (both in the URL),
- * offers grouped by order (groups sorted by their latest offer). A card opens to show its
- * template fields (and loses "New"); Edit while under review, Compare when the order has more
- * than one offer. Modals in the URL: ?edit=, ?compare=, ?order=.
+ * Our submitted offers (MW_004 spec B6, MW_005 spec §5): stats, the status filters and a search
+ * (both in the URL), offers grouped by order (groups sorted by their latest offer). A card
+ * opens to show its template fields (and loses "New"); Edit while the offer awaits the client
+ * and the order is open; Mark as delivered on an accepted offer whose order is in progress.
+ * Modals in the URL: ?edit=, ?order=. The competitor comparison stays on the mocked
+ * Competitor offers page (plan §5 Q4).
  */
 
-const FILTERS = ['all', ...COMPANY_OFFER_STATUSES] as const;
-type Filter = (typeof FILTERS)[number];
+type Filter = CompanyOfferFilter;
 
-const STATUS_STRIPE: Record<CompanyOfferStatus, string> = {
-  under_review: 'border-s-blue-600',
+/** "completed" = our accepted offer on an order the client completed (spec §5). */
+const matches = (offer: CompanyOffer, filter: Filter) =>
+  filter === 'all' ||
+  (filter === 'completed'
+    ? offer.status === 'accepted' && offer.orderStatus === 'completed'
+    : offer.status === filter);
+
+const canEdit = (offer: CompanyOffer) =>
+  offer.status === 'submitted' && isOrderOpen(offer.orderStatus);
+const canMarkDelivered = (offer: CompanyOffer) =>
+  offer.status === 'accepted' && offer.orderStatus === 'in_progress';
+
+const STATUS_STRIPE: Record<OfferStatus, string> = {
+  submitted: 'border-s-blue-600',
   accepted: 'border-s-success',
   rejected: 'border-s-error',
+  not_selected: 'border-s-slate-200',
+  order_cancelled: 'border-s-slate-200',
 };
 
 type Group = { orderId: string; offers: CompanyOffer[]; latest: string };
@@ -63,14 +81,12 @@ function groupByOrder(offers: CompanyOffer[]): Group[] {
 
 function OfferCard({
   offer,
-  canCompare,
   onEdit,
-  onCompare,
+  onDelivered,
 }: {
   offer: CompanyOffer;
-  canCompare: boolean;
   onEdit: () => void;
-  onCompare: () => void;
+  onDelivered: () => void;
 }) {
   const { t } = useTranslation();
   const { formatDate } = useDateFormat();
@@ -100,6 +116,12 @@ function OfferCard({
         <OfferStatusBadge status={offer.status} />
         <span className="ms-auto text-caption text-muted">{formatDate(offer.createdAt)}</span>
       </div>
+      {offer.status === 'accepted' && (
+        <div className="flex flex-wrap items-center gap-2 text-small">
+          <span className="text-muted">{t('companyPortal.offers.orderStatus')}:</span>
+          <CompanyOrderStatusBadge status={offer.orderStatus} />
+        </div>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2 text-small">
         <span className="text-muted">{t(`companyPortal.templates.${offer.template}`)}</span>
         <span dir="auto" className="font-semibold text-heading">
@@ -145,7 +167,7 @@ function OfferCard({
           />
           {open ? t('companyPortal.offers.hideDetails') : t('companyPortal.offers.showDetails')}
         </Button>
-        {offer.status === 'under_review' && (
+        {canEdit(offer) && (
           <Button
             variant="secondary"
             shape="form"
@@ -155,14 +177,14 @@ function OfferCard({
             {t('companyPortal.offers.edit')}
           </Button>
         )}
-        {canCompare && (
+        {canMarkDelivered(offer) && (
           <Button
-            variant="secondary"
             shape="form"
             className="h-11 px-4 text-small"
-            onClick={onCompare}
+            onClick={onDelivered}
+            aria-label={t('companyPortal.offers.markDeliveredFor', { id: offer.orderId })}
           >
-            {t('companyPortal.offers.compare')}
+            {t('companyPortal.offers.markDelivered')}
           </Button>
         )}
       </div>
@@ -170,17 +192,17 @@ function OfferCard({
   );
 }
 
+const STATS: Filter[] = ['all', 'submitted', 'accepted', 'rejected'];
+
 function Stats({ offers }: { offers: CompanyOffer[] }) {
   const { t } = useTranslation();
-  const count = (status?: CompanyOfferStatus) =>
-    formatNumber(status ? offers.filter((o) => o.status === status).length : offers.length);
   return (
     <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-      {(['all', ...COMPANY_OFFER_STATUSES] as const).map((key) => (
+      {STATS.map((key) => (
         <div key={key} className="rounded-lg border border-slate-200 bg-white p-3">
           <dt className="text-caption text-muted">{t(`companyPortal.offers.stats.${key}`)}</dt>
           <dd dir="ltr" className="text-h3 text-heading rtl:text-end">
-            {count(key === 'all' ? undefined : key)}
+            {formatNumber(offers.filter((o) => matches(o, key)).length)}
           </dd>
         </div>
       ))}
@@ -191,23 +213,26 @@ function Stats({ offers }: { offers: CompanyOffer[] }) {
 export default function OffersPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const offers = useCompanyOffers();
-  const requests = useCompanyRequests();
   const suspended = useCompanyAccount().data?.offerSubmission === 'suspended';
-  const [filter, setFilter] = useQueryParam<Filter>('status', 'all', FILTERS);
+  const [filter, setFilter] = useQueryParam<Filter>('status', 'all', COMPANY_OFFER_FILTERS);
   const { input, setInput, search } = useQuerySearch('search');
   const { params, open, close } = useUrlModals();
   const editId = params.get('edit');
-  const compareId = params.get('compare');
   const detailsId = params.get('order');
+  const [delivering, setDelivering] = useState<CompanyOffer | null>(null);
+  const markDelivered = useApiMutation(companyApi.markDelivered, {
+    success: 'companyPortal.offers.delivered',
+    onSuccess: () => {
+      setDelivering(null);
+      void queryClient.invalidateQueries({ queryKey: companyKeys.all });
+    },
+  });
 
-  const offersOnOrder = (orderId: string, ours: number) =>
-    requests.data?.find((r: CompanyRequest) => r.id === orderId)?.offersCount ?? ours;
   const query = normalizeSearch(search);
-  // only an offer under review can be edited (spec B5); an old link says why instead
-  const editing = offers.data?.find(
-    (offer) => offer.id === editId && offer.status === 'under_review',
-  );
+  // only an offer awaiting the client on an open order can be edited; an old link says why
+  const editing = offers.data?.find((offer) => offer.id === editId && canEdit(offer));
   const editBlocked = Boolean(editId && offers.data && !editing);
 
   return (
@@ -229,7 +254,7 @@ export default function OffersPage() {
         {(data) => {
           const shown = data.filter(
             (offer) =>
-              (filter === 'all' || offer.status === filter) &&
+              matches(offer, filter) &&
               (!query ||
                 normalizeSearch(offer.id).includes(query) ||
                 normalizeSearch(offer.orderId).includes(query)),
@@ -250,11 +275,10 @@ export default function OffersPage() {
                 label={t('companyPortal.offers.filterLabel')}
                 value={filter}
                 onChange={(value) => setFilter(value as Filter)}
-                items={FILTERS.map((value) => ({
+                items={COMPANY_OFFER_FILTERS.map((value) => ({
                   value,
                   label: t(`companyPortal.offers.stats.${value}`),
-                  count:
-                    value === 'all' ? data.length : data.filter((o) => o.status === value).length,
+                  count: data.filter((o) => matches(o, value)).length,
                 }))}
               />
               <div {...tabPanelProps('offers', filter)} className="flex flex-col gap-5">
@@ -263,7 +287,6 @@ export default function OffersPage() {
                 ) : (
                   groups.map((group) => {
                     const first = group.offers[0]!;
-                    const total = offersOnOrder(group.orderId, group.offers.length);
                     return (
                       <section
                         key={group.orderId}
@@ -293,9 +316,8 @@ export default function OffersPage() {
                             <OfferCard
                               key={offer.id}
                               offer={offer}
-                              canCompare={total > 1}
                               onEdit={() => open({ edit: offer.id })}
-                              onCompare={() => open({ compare: offer.orderId })}
+                              onDelivered={() => setDelivering(offer)}
                             />
                           ))}
                         </ul>
@@ -318,7 +340,18 @@ export default function OffersPage() {
           onClose={() => close(['edit'])}
         />
       )}
-      {compareId && <ComparisonModal orderId={compareId} onClose={() => close(['compare'])} />}
+      {delivering && (
+        <ConfirmDialog
+          title={t('companyPortal.offers.deliveredConfirm.title', { id: delivering.orderId })}
+          description={t('companyPortal.offers.deliveredConfirm.text')}
+          confirmLabel={t('companyPortal.offers.deliveredConfirm.confirm')}
+          cancelLabel={t('ui.cancel')}
+          onConfirm={() => {
+            if (!markDelivered.isPending) markDelivered.mutate(delivering.id);
+          }}
+          onCancel={() => setDelivering(null)}
+        />
+      )}
       {detailsId && (
         <OrderDetailsModal
           orderId={detailsId}

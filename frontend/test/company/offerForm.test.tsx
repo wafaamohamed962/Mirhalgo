@@ -1,11 +1,11 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import type { CompanyOffer, CompanyRequest } from '@mirhalgo/shared';
+import { isOrderOpen, type CompanyOffer, type CompanyRequest } from '@mirhalgo/shared';
 import RequestsPage from '../../src/features/companyPortal/pages/RequestsPage';
-import { companyFetch, renderCompany, resetCompanyMocks, server } from './renderCompany';
+import { companyFetch, fakeApi, renderCompany, resetCompanyMocks, server } from './renderCompany';
 
-/* Submit / edit offer (MW_004 spec B5): templates, total rules, suspension, unsaved data. */
+/* Submit / edit offer (MW_004 spec B5, MW_005 §5 real API): templates, totals, suspension. */
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 afterAll(() => server.close());
@@ -16,7 +16,7 @@ beforeEach(() => {
 
 async function openRequest(category: string) {
   const requests = await companyFetch<CompanyRequest[]>('/requests');
-  return requests.find((r) => r.category === category && r.status === 'open')!;
+  return requests.find((r) => r.category === category)!;
 }
 const renderForm = (orderId: string) =>
   renderCompany(`/company/requests?order=${orderId}&offer=new`, { requests: <RequestsPage /> });
@@ -30,7 +30,7 @@ const offerForm = async (name: string) => {
 const ourOffers = () => companyFetch<CompanyOffer[]>('/offers');
 
 describe('offer form', { timeout: 20_000 }, () => {
-  it('domestic (EGP only): total required, Arabic digits, sent → under review, the lists update', async () => {
+  it('domestic (EGP only): total required, Arabic digits, sent → awaiting the client, the lists update', async () => {
     const user = userEvent.setup();
     const request = await openRequest('domestic_land');
     const router = renderForm(request.id);
@@ -47,13 +47,15 @@ describe('offer form', { timeout: 20_000 }, () => {
     await user.type(form.getByLabelText('Transit time'), '٢');
     await user.click(form.getByRole('button', { name: 'Send offer' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(await screen.findByText(/was sent and is now under review/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/was sent and now awaits the client response/),
+    ).toBeInTheDocument();
     expect(router.state.location.search).toBe('');
 
     const [newest] = await ourOffers();
     expect(newest).toMatchObject({
       orderId: request.id,
-      status: 'under_review',
+      status: 'submitted',
       total: { egp: 7500 },
       details: { transitDays: 2 },
     });
@@ -85,6 +87,7 @@ describe('offer form', { timeout: 20_000 }, () => {
     const request = await openRequest('sea');
     renderForm(request.id);
     const form = await offerForm(`Submit an offer on request ${request.id}`);
+    const before = (await ourOffers()).length;
     await user.type(form.getByLabelText('Transit time'), '0');
     await user.type(form.getByLabelText('Departure date'), '2020-01-01');
     await user.type(form.getByLabelText(/Amount in Egyptian pounds/), '-5');
@@ -92,14 +95,11 @@ describe('offer form', { timeout: 20_000 }, () => {
     expect(await form.findByText('Enter a number of days from 1 to 365.')).toBeInTheDocument();
     expect(form.getByText('Choose today or a later date')).toBeInTheDocument();
     expect(form.getByText('Enter a valid number')).toBeInTheDocument();
-    expect(await ourOffers()).toHaveLength(18); // nothing sent
+    expect(await ourOffers()).toHaveLength(before); // nothing sent
   });
 
   it('suspended: the form explains it and cannot be sent', async () => {
-    await companyFetch('/demo/offer-submission', {
-      method: 'PATCH',
-      body: JSON.stringify({ status: 'suspended' }),
-    });
+    fakeApi().helpers.setOfferSubmission('suspended');
     const request = await openRequest('air');
     renderForm(request.id);
     const form = await offerForm(`Submit an offer on request ${request.id}`);
@@ -113,10 +113,7 @@ describe('offer form', { timeout: 20_000 }, () => {
     renderForm(request.id);
     const form = await offerForm(`Submit an offer on request ${request.id}`);
     await user.type(form.getByLabelText(/Amount in Egyptian pounds/), '100');
-    await companyFetch('/demo/offer-submission', {
-      method: 'PATCH',
-      body: JSON.stringify({ status: 'suspended' }),
-    });
+    fakeApi().helpers.setOfferSubmission('suspended'); // the administration, meanwhile
     await user.click(form.getByRole('button', { name: 'Send offer' }));
     expect(
       await screen.findByText(
@@ -127,8 +124,8 @@ describe('offer form', { timeout: 20_000 }, () => {
   });
 
   it('a request that no longer accepts offers says so', async () => {
-    const requests = await companyFetch<CompanyRequest[]>('/requests');
-    const closed = requests.find((r) => r.status !== 'open')!;
+    // a matched order that is no longer open (accepted / completed / cancelled)
+    const closed = fakeApi().state.orders.find((o) => o.matched && !isOrderOpen(o.status))!;
     renderForm(closed.id);
     const form = await dialog(`Submit an offer on request ${closed.id}`);
     expect(await form.findByText('This request no longer accepts offers.')).toBeInTheDocument();
@@ -153,11 +150,11 @@ describe('offer form', { timeout: 20_000 }, () => {
 });
 
 describe('edit offer', { timeout: 20_000 }, () => {
-  it('prefilled; saved changes keep the offer under review', async () => {
+  it('prefilled; saved changes keep the offer awaiting the client', async () => {
     const user = userEvent.setup();
     const { OfferModal } = await import('../../src/features/companyPortal/offers/OfferModal');
     const offer = (await ourOffers()).find(
-      (o) => o.status === 'under_review' && o.template === 'sea',
+      (o) => o.status === 'submitted' && isOrderOpen(o.orderStatus) && o.template === 'sea',
     )!;
     const closed: string[] = [];
     renderCompany('/company/offers', {
@@ -172,7 +169,7 @@ describe('edit offer', { timeout: 20_000 }, () => {
       ),
     });
     const form = await offerForm(`Edit offer ${offer.id}`);
-    expect(form.getByText(/stays under review after saving/)).toBeInTheDocument();
+    expect(form.getByText(/edited while it awaits the client response/)).toBeInTheDocument();
     const egp = form.getByLabelText(/Amount in Egyptian pounds/);
     expect(egp).toHaveValue(String(offer.total.egp));
     await user.clear(egp);
@@ -180,6 +177,19 @@ describe('edit offer', { timeout: 20_000 }, () => {
     await user.click(form.getByRole('button', { name: 'Save changes' }));
     await waitFor(() => expect(closed).toEqual(['closed']));
     const saved = (await ourOffers()).find((o) => o.id === offer.id)!;
-    expect(saved).toMatchObject({ status: 'under_review', total: { egp: 15000 } });
+    expect(saved).toMatchObject({ status: 'submitted', total: { egp: 15000 } });
+  });
+
+  it('suspended: editing is blocked too (the form explains it, Save is disabled)', async () => {
+    const offer = (await ourOffers()).find(
+      (o) => o.status === 'submitted' && isOrderOpen(o.orderStatus),
+    )!;
+    fakeApi().helpers.setOfferSubmission('suspended');
+    const { default: OffersPage } =
+      await import('../../src/features/companyPortal/pages/OffersPage');
+    renderCompany(`/company/offers?edit=${offer.id}`, { offers: <OffersPage /> });
+    const form = await offerForm(`Edit offer ${offer.id}`);
+    expect(await form.findByText(/suspended offer submission/)).toBeInTheDocument();
+    expect(form.getByRole('button', { name: 'Save changes' })).toBeDisabled();
   });
 });

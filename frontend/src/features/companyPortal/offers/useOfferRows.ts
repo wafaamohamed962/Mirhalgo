@@ -8,14 +8,14 @@ import { OFFER_FIELDS } from './offerFormModel';
 
 export type OfferRow = { label: string; value: string };
 
-/** The filled template fields of an offer, as readable rows (spec B6: an opened card). */
+/** The filled template fields of an offer, as readable rows (company cards, client offers). */
 export function useOfferRows() {
   const { t, i18n } = useTranslation();
   const { formatDate } = useDateFormat();
   const money = useMoney({ format: 'plain' });
   const trucks = useReference('truck-types').data;
 
-  return (offer: CompanyOffer): OfferRow[] => {
+  return (offer: Pick<CompanyOffer, 'template' | 'details'>): OfferRow[] => {
     const details = offer.details as Record<string, unknown>;
     return OFFER_FIELDS[offer.template].flatMap((field) => {
       const value = details[field.name];
