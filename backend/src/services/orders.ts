@@ -200,16 +200,11 @@ async function rows(query: PromiseLike<{ data: Row[] | null; error: unknown }>):
   return data ?? [];
 }
 
-/** The customer's own order, rebuilt from the structured rows (never the storage paths). */
-export async function getOrder(user: AuthUser, reference: string): Promise<OrderRecord> {
-  return (await loadOrder({ reference, customerId: user.id })).record;
-}
-
 /** A stored order row (every column, MW_005 lifecycle included). */
 export type OrderRow = Record<string, unknown> & { id: string; reference: string };
 
 /**
- * One order by reference, optionally scoped to its customer, rebuilt from its rows. The caller
+ * One order by reference (never the storage paths), optionally scoped to its customer, rebuilt from its rows. The caller
  * decides who may see it (customer: own orders; company: matched orders, through the API).
  */
 export async function loadOrder({
