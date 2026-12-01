@@ -26,7 +26,7 @@ merged into `main` and pushed** (GitHub `wafaamohamed962/Mirhalgo`).
 
 **Current task: MW_005** (branch `feature/mw-005` from `main`; spec `docs/MW_005.md`, plan
 `docs/MW_005-plan.md`): company Overview full stack + client ↔ company connection (matching,
-offers, accept / reject, inquiries, delivery, completion, real My Orders). **Plan approved
+offers, accept / reject, inquiries, delivery, completion, real My Orders), see §17. **Plan approved
 2026-12-01 (all defaults).** `feature/real-my-orders` (`4bb035d`) is not in this clone; its
 My Orders work is rebuilt inside MW_005.
 
@@ -1687,3 +1687,38 @@ Status: **plan approved (2026-11-24, answers in the plan). In progress.**
   waits for the lazy form chunk, which took longer than `findBy`'s 1 s default. `stepIs` now
   waits 5 s, and the describe block has a 20 s timeout. If another test flakes only in the full
   run, check its waits first.
+
+## 17. MW_005: Company Overview (full stack) + client ↔ company connection
+
+**Spec:** `docs/MW_005.md` · **Plan:** `docs/MW_005-plan.md` (approved 2026-12-01, all §5
+defaults) · **PR notes:** `docs/MW_005-PR.md` (changes, the 17 assumptions, tests, open items,
+demo video steps). **Branch:** `feature/mw-005` from `main`. Commit per phase, no push.
+
+**Rules to keep in mind**
+
+- Order lifecycle `awaiting_offers → offers_received → in_progress → delivered → completed`,
+  cancel only while open; offer lifecycle `submitted | accepted | rejected | not_selected |
+order_cancelled`. Constants in `shared/src/marketplace.ts`; the DB enforces the same.
+- Every marketplace change is ONE SQL function (`20261201000003_marketplace_functions.sql`),
+  service role only, raising the API `ErrorCode` as its message (`services/marketplace.ts`
+  `rpc()` maps it). Don't write these tables from TypeScript (only the "viewed / seen" stamps).
+- Privacy: `splitClientData` / `toCompanyOrder` (shared) remove contact, receiver and every
+  street address; only the accepted company gets `client`. The client sees a company identity
+  only on the accepted offer.
+- Matches are made once, at submission (`match_order`). A company approved later never gets
+  older orders. Approve / suspend only with `npm run approve-company -w backend`.
+- Old orders (before MW_005) stay `under_review`, unmatched.
+- Frontend fakes of the real APIs live in `test/company/fakeCompanyApi.ts` and
+  `test/portal/fakeOrders.ts`; Playwright serves the same ones (`e2e/marketplace.ts`, msw
+  `getResponse`), registered LAST (Playwright runs the newest route first).
+- Still mocked: Competitor offers, company settings saves, the rest of the customer portal.
+
+**Progress (2026-12-01)**
+
+- A1 `1c76274` shared contract · A2 `d95328f` migrations (35 PGlite checks; pushed to
+  `mirhalgo_v1` with the developer's OK, 18/18) · A3 `e68d101` company API · A4 `89cf4d2`
+  client API · A5 `2c57573` approve-company, demo accounts (3 companies + client), 7-day job ·
+  B1 `ce80745` company portal on the real API · B2 `feae033` real My Orders · B3 E2E + docs.
+- Scripted multi-line edits: shell quoting broke several `node -e` edits with template
+  strings. Put edit scripts in a file (scratchpad) and run them with node.
+- KPI cards: a link cannot wrap `dt` / `dd`; the label is the link, stretched over the card.

@@ -25,7 +25,9 @@ const renderOverview = (path = '/company/overview') =>
   renderCompany(path, { overview: <OverviewPage /> });
 const block = async (name: string) =>
   within(await screen.findByRole('region', { name }, { timeout: 5000 }));
-const kpi = (label: string) => screen.getByRole('link', { name: `${label}: view offers` });
+const kpiLink = (label: string) => screen.getByRole('link', { name: `${label}: view offers` });
+/** The KPI card (its link covers the card; the number is next to it). */
+const kpi = (label: string) => kpiLink(label).closest('dl > div') as HTMLElement;
 const dashboard = (range = 'all') => companyFetch<CompanyDashboard>(`/dashboard?range=${range}`);
 
 const EMPTY: CompanyDashboard = {
@@ -49,10 +51,10 @@ describe('Overview', { timeout: 20_000 }, () => {
     expect(kpi('Offers accepted')).toHaveTextContent(String(kpis.offersAccepted));
     expect(kpi('Offers rejected')).toHaveTextContent(String(kpis.offersRejected));
     expect(kpi('Completed orders')).toHaveTextContent(String(kpis.completedOrders));
-    expect(kpi('Offers submitted')).toHaveAttribute('href', '/company/offers?status=all');
-    expect(kpi('Offers accepted')).toHaveAttribute('href', '/company/offers?status=accepted');
-    expect(kpi('Offers rejected')).toHaveAttribute('href', '/company/offers?status=rejected');
-    expect(kpi('Completed orders')).toHaveAttribute('href', '/company/offers?status=completed');
+    expect(kpiLink('Offers submitted')).toHaveAttribute('href', '/company/offers?status=all');
+    expect(kpiLink('Offers accepted')).toHaveAttribute('href', '/company/offers?status=accepted');
+    expect(kpiLink('Offers rejected')).toHaveAttribute('href', '/company/offers?status=rejected');
+    expect(kpiLink('Completed orders')).toHaveAttribute('href', '/company/offers?status=completed');
     expect(screen.queryByText('Average response time')).not.toBeInTheDocument();
     expect(screen.queryByText('On-time delivery rate')).not.toBeInTheDocument();
   });
@@ -235,9 +237,9 @@ describe('Overview', { timeout: 20_000 }, () => {
     renderOverview();
     const offers = await block('أحدث عروضنا');
     expect((await offers.findAllByText(/\d (دولار|يورو|جنيه)/)).length).toBeGreaterThan(0);
-    expect(screen.getByRole('link', { name: 'العروض المقدمة: عرض العروض' })).toHaveTextContent(
-      String(kpis.offersSubmitted),
-    );
+    expect(
+      screen.getByRole('link', { name: 'العروض المقدمة: عرض العروض' }).closest('dl > div'),
+    ).toHaveTextContent(String(kpis.offersSubmitted));
     expect(screen.getByRole('button', { name: 'آخر 30 يومًا' })).toBeInTheDocument();
     await act(() => i18n.changeLanguage('en'));
   });

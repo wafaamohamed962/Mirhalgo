@@ -17,6 +17,14 @@ Shipping marketplace built in Egypt.
   script · the **company portal** (`/company`: Overview, Available requests, Our submitted
   offers, Competitor offers, Client inquiries, Account settings), frontend only on an MSW mock
   API that enforces the privacy rules and keeps the demo data per account.
+- **MW_005** ([spec](docs/MW_005.md), [plan](docs/MW_005-plan.md), [PR notes](docs/MW_005-PR.md)):
+  the **client ↔ company marketplace, full stack**. A submitted order reaches every approved
+  company whose services match it; companies send offers; the client asks questions, rejects
+  or accepts (final; the others become "not selected"); the winner marks it delivered and the
+  client confirms (or it completes after 7 days, balance back to 5). Real company Overview
+  (KPIs per period, requests, offers, inquiries, activity), Available requests, Our offers,
+  Client inquiries, and the client's real My Orders. Competitor offers and the company settings
+  saves stay mocked.
 
 ```
 React SPA (Vercel / Netlify / Cloudflare Pages)
@@ -30,9 +38,9 @@ Supabase (Central EU, Frankfurt): Auth + Postgres
 | Folder                                | What                                                                     |
 | ------------------------------------- | ------------------------------------------------------------------------ |
 | `frontend`                            | Vite + React 18 + TypeScript + Tailwind v4, React Router, TanStack Query |
-| `frontend/src/mocks`                  | MSW handlers + fixtures for the customer portal (MW_002 B)               |
+| `frontend/src/mocks`                  | MSW handlers + fixtures for the still-mocked customer portal sections    |
 | `frontend/src/features/requests`      | The New Request forms + success page (MW_003, real API)                  |
-| `frontend/src/features/companyPortal` | The company portal (MW_004), on `src/mocks/company`                      |
+| `frontend/src/features/companyPortal` | The company portal (MW_004; real API since MW_005)                       |
 | `backend`                             | Express 4 API: auth, contact, company registration, own email OTP        |
 | `shared`                              | Zod schemas + types used by **both** web and api (`@mirhalgo/shared`)    |
 | `backend/supabase/migrations`         | Database schema + RLS (the only way to change the schema)                |
@@ -125,7 +133,10 @@ through a lease row). It removes:
 
 - uploads never attached to a draft or an order, after 24 h;
 - drafts not saved for 30 days, with their files;
-- unverified company applications after 7 days.
+- unverified company applications after 7 days;
+- **MW_005:** orders the company marked delivered more than 7 days ago without the client's
+  confirmation are completed automatically (`complete_overdue_orders()`, the request balance
+  goes back to 5 once per order).
 
 Run it by hand with `npm run cleanup -w backend` (companies only:
 `npm run cleanup:companies -w backend`). On a host that sleeps (Render free), also schedule
@@ -166,6 +177,50 @@ npm run seed:demo-company -w backend -- --remove --yes            # deletes it (
   - an email that belongs to any other account (a customer, or a company with other legal
     numbers) is never changed.
 - `--remove` deletes only that demo company.
+
+### Demo accounts for the marketplace (MW_005)
+
+`seed:demo-company` now seeds **three approved demo companies** with different services and
+**one demo client**, so the whole journey (two companies offering, "not selected", comparison)
+can be shown. Same commands and safety rules as above; `--remove` removes the client first
+(its orders and files), then the companies.
+
+| Account                      | Services                                                  | Receives                        |
+| ---------------------------- | --------------------------------------------------------- | ------------------------------- |
+| `demo.company@mirhalgo.com`  | international sea / air / land, shipping + customs        | sea, air, land orders           |
+| `demo.company2@mirhalgo.com` | international sea / land (shipping + customs) + domestic  | sea, land, every domestic order |
+| `demo.company3@mirhalgo.com` | international air (shipping only) + SHEIN / Chinese sites | air shipping-only, China orders |
+| `demo.customer@mirhalgo.com` | the demo client (5 requests)                              |                                 |
+
+- Companies: password **`DEMO_COMPANY_PASSWORD`** (all three). Phones `+20100000000{1,2,3}`,
+  commercial registers `999000000{1,2,3}`, tax numbers `99900000{1,2,3}`.
+- Client: password **`DEMO_CUSTOMER_PASSWORD`** (required to seed, same policy, never
+  printed); optional `DEMO_CUSTOMER_EMAIL` / `DEMO_CUSTOMER_PHONE` (default `+201000000010`).
+- A sea order therefore reaches companies 1 and 2; an air shipping order 1 and 3.
+- Removing a company whose offer a real client accepted fails on purpose (the order keeps
+  its accepted offer): remove or complete those orders first.
+
+### Approving companies (`approve-company`, MW_005)
+
+There is no admin panel yet: a company application is approved **only** from this CLI, never
+automatically. It can also suspend or allow a company's offers (a suspended company sees a
+banner and cannot submit or edit offers).
+
+```bash
+npm run build -w shared && npm run build -w backend
+npm run approve-company -w backend -- company@example.com            # dry run
+npm run approve-company -w backend -- company@example.com --yes      # approve
+npm run approve-company -w backend -- company@example.com --suspend --yes
+npm run approve-company -w backend -- company@example.com --allow --yes
+```
+
+- Approval follows the application rules (`pending_review` / `changes_requested` → `approved`,
+  actor `admin`); an unverified or rejected application is refused.
+- Same safety as the seed: dry run without `--yes`, the target project is printed,
+  `NODE_ENV=production` needs `--allow-production`, the email is printed masked.
+- Matching happens when an order is submitted: a company approved later does not receive
+  older orders (spec §3). Unmatched orders are logged (`order_unmatched`) and listed in the
+  `unmatched_orders` view.
 
 ## 4. Run (development)
 
@@ -251,6 +306,18 @@ When the real API exists: implement the same endpoints, set `VITE_USE_MOCKS=fals
     two tabs never create two orders or spend twice.
   - The ledger can't be changed or deleted, even by the service role.
   - Storage paths and idempotency keys are never sent to clients.
+- Marketplace (MW_005):
+  - Matches, offers, inquiries and events are backend-only tables (RLS on, no policies);
+    companies never read the orders table. Every change goes through one SQL function = one
+    transaction that re-checks ownership and the current status.
+  - A company sees an order only through its match; client name, phone, WhatsApp, receiver
+    and every street address are removed on the server (`splitClientData`) unless its offer
+    was accepted. The client sees a company's identity only on the accepted offer, never a
+    competitor's.
+  - Accepting locks the order row and a unique index allows one accepted offer per order: a
+    double click or two tabs never accept twice.
+  - Rate limits: offers (submit + edit) 30 / hour / company, replies 60 / hour / company,
+    questions 20 / hour / client. Every text is plain text with length limits, shown escaped.
 
 ## 7. Deploy
 

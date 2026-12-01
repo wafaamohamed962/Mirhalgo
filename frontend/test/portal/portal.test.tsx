@@ -3,8 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import { flags } from '../../src/lib/env';
-import type { OrderStatus } from '@mirhalgo/shared';
-import { fakeOffer, fakeOrder, type FakeOrder } from './fakeOrders';
+import { seedDemoOrders } from './fakeOrders';
 import {
   db,
   orderRecords,
@@ -21,60 +20,10 @@ import { companySelection } from '../../src/features/portal/requests/shared';
  * My Orders is the real API since MW_005: a test fake of it (fakeOrders.ts) with 12 orders.
  */
 
-const STATUSES: OrderStatus[] = [
-  'awaiting_offers',
-  'completed',
-  'cancelled',
-  'delivered',
-  'in_progress',
-  'awaiting_offers',
-  'awaiting_offers',
-  'completed',
-  'in_progress',
-  'delivered',
-  'offers_received',
-  'offers_received',
-];
-
-/** MG1001 … MG1012 (newest last); MG1011 and MG1012 have two offers, MG1012's both unseen. */
-function seedOrders() {
-  STATUSES.forEach((status, i) => {
-    const reference = `MG${1001 + i}`;
-    const order: FakeOrder = fakeOrder(
-      {
-        reference,
-        service: 'international',
-        status,
-        submittedAt: new Date(Date.UTC(2026, 10, 1 + i, 9)).toISOString(),
-        order: {},
-        derived: { items: [], totalContainers: null, totalTrucks: null, totalCbm: null },
-        attachments: [],
-      },
-      { status },
-    );
-    if (status === 'offers_received') {
-      order.offers = [
-        fakeOffer(`OF-${i}01`, 1, { egp: 52000 }, { seen: reference !== 'MG1012' }),
-        fakeOffer(
-          `OF-${i}02`,
-          2,
-          { foreign: { amount: 1000, currency: 'USD' }, egp: 9000 },
-          {
-            seen: reference !== 'MG1012',
-          },
-        ),
-      ];
-    }
-    orderRecords[reference] = order;
-  });
-  // MG1011: one unseen offer too, so two orders count for the badge
-  orderRecords.MG1011!.offers[0]!.seen = false;
-}
-
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
 beforeEach(() => {
   resetPortalDb();
-  seedOrders();
+  seedDemoOrders(orderRecords);
   localStorage.clear();
   window.scrollTo = () => {};
 });

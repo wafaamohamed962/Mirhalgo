@@ -205,3 +205,58 @@ export function createOrdersApi(orders: Record<string, FakeOrder>) {
     }),
   ];
 }
+
+// ── demo data (unit tests and E2E) ───────────────────────────────────────────────────────
+
+const STATUSES: OrderStatus[] = [
+  'awaiting_offers',
+  'completed',
+  'cancelled',
+  'delivered',
+  'in_progress',
+  'awaiting_offers',
+  'awaiting_offers',
+  'completed',
+  'in_progress',
+  'delivered',
+  'offers_received',
+  'offers_received',
+];
+
+/**
+ * MG1001 … MG1012 (newest last) in every status; MG1011 and MG1012 have two offers each,
+ * MG1012's both unseen and one of MG1011's (the My Orders badge reads 2). Unit tests + E2E.
+ */
+export function seedDemoOrders(orderRecords: Record<string, FakeOrder>) {
+  STATUSES.forEach((status, i) => {
+    const reference = `MG${1001 + i}`;
+    const order: FakeOrder = fakeOrder(
+      {
+        reference,
+        service: 'international',
+        status,
+        submittedAt: new Date(Date.UTC(2026, 10, 1 + i, 9)).toISOString(),
+        order: {},
+        derived: { items: [], totalContainers: null, totalTrucks: null, totalCbm: null },
+        attachments: [],
+      },
+      { status },
+    );
+    if (status === 'offers_received') {
+      order.offers = [
+        fakeOffer(`OF-${i}01`, 1, { egp: 52000 }, { seen: reference !== 'MG1012' }),
+        fakeOffer(
+          `OF-${i}02`,
+          2,
+          { foreign: { amount: 1000, currency: 'USD' }, egp: 9000 },
+          {
+            seen: reference !== 'MG1012',
+          },
+        ),
+      ];
+    }
+    orderRecords[reference] = order;
+  });
+  // MG1011: one unseen offer too, so two orders count for the badge
+  orderRecords.MG1011!.offers[0]!.seen = false;
+}

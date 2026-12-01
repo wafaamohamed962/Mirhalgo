@@ -105,17 +105,22 @@ function KpiCards({ query }: { query: DashboardQuery }) {
       {KPIS.map(({ key, icon: Icon }) => {
         const label = t(`companyPortal.overview.kpis.${key}`);
         return (
-          <Link
+          // the whole card is clickable: the link covers it (a link cannot wrap dt / dd)
+          <div
             key={key}
-            to={`/company/offers?status=${KPI_OFFER_FILTER[key]}`}
-            aria-label={t('companyPortal.overview.kpiLink', { label })}
             className={cardClasses({
-              className: 'flex flex-col gap-2 p-4 transition-shadow hover:shadow-lg',
+              className: 'relative flex flex-col gap-2 p-4 transition-shadow hover:shadow-lg',
             })}
           >
             <dt className="flex items-center gap-2 text-small text-muted">
               <Icon aria-hidden="true" className="size-4 shrink-0 text-blue-600" />
-              {label}
+              <Link
+                to={`/company/offers?status=${KPI_OFFER_FILTER[key]}`}
+                aria-label={t('companyPortal.overview.kpiLink', { label })}
+                className="text-muted no-underline after:absolute after:inset-0 after:rounded-lg"
+              >
+                {label}
+              </Link>
             </dt>
             <dd className="text-heading">
               {query.data ? (
@@ -126,7 +131,7 @@ function KpiCards({ query }: { query: DashboardQuery }) {
                 <Skeleton className="h-9 w-16" />
               )}
             </dd>
-          </Link>
+          </div>
         );
       })}
     </dl>

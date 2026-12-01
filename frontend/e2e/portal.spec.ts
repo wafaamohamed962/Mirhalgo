@@ -1,20 +1,22 @@
 import { expect, test } from '@playwright/test';
+import { mockOrdersApi } from './marketplace';
 import { mockPortalApi, mockSupabase, seedSession, setLanguage, USER } from './mocks';
 
 /*
  * Customer portal (MW_002 Part B) on the build with the MSW mocks enabled (like the deployed
  * preview). A stored session = logged-in customer; the data comes from the service worker,
  * except the parts that are already real: the user's own identity (the mocked Supabase profiles
- * row) and the New Request summary (GET /me/summary, MW_003 B2, mocked with mockPortalApi).
+ * row), the New Request summary (GET /me/summary, MW_003 B2, mocked with mockPortalApi) and,
+ * since MW_005, My Orders (the real API, answered by the unit-test fake: mockOrdersApi).
  */
 
 const PAGES = [
   '/app/new-request',
   '/app/new-request/international',
   '/app/orders',
-  '/app/orders/ord_118?tab=details',
-  '/app/orders/ord_118?tab=offers',
-  '/app/orders/ord_118?tab=timeline',
+  '/app/orders/MG1012?tab=details',
+  '/app/orders/MG1012?tab=offers',
+  '/app/orders/MG1012?tab=timeline',
   '/app/companies',
   '/app/companies/co_nile',
   '/app/account/profile',
@@ -34,6 +36,7 @@ test.beforeEach(async ({ page }) => {
   await seedSession(page);
   await mockSupabase(page);
   await mockPortalApi(page);
+  await mockOrdersApi(page); // last: it runs first
 });
 
 test('Arabic by default: RTL, sidebar on the right (desktop) / bottom navigation (mobile)', async ({
@@ -90,12 +93,15 @@ test('walk through every section with the mock data', async ({ page, isMobile })
 
   // orders → details → accept an offer
   await page.goto('/app/orders');
-  await expect(page.getByRole('tab', { name: /All/ })).toContainText('9');
-  await page.getByRole('link', { name: 'View the offers for order MG-R-2026-000118' }).click();
+  await expect(page.getByRole('tab', { name: /All/ })).toContainText('12');
+  await page.getByRole('link', { name: 'View the offers for order MG1012' }).click();
   await expect(page.getByText('MirhalGo Partner #001')).toBeVisible();
   await page.getByRole('button', { name: 'Accept' }).first().click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Accept' }).click();
-  await expect(page.getByText(/You selected MirhalGo Partner #001/)).toBeVisible();
+  const accept = page.getByRole('dialog');
+  await expect(accept).toContainText('Accepting this offer is final. Other offers will be closed.');
+  await accept.getByRole('button', { name: 'Accept' }).click();
+  await expect(page.getByText('Your shipment is in progress.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Not selected')).toBeVisible();
 
   // companies → "Send request" opens New Request (company selection is off, plan item 9)
   await page.goto('/app/companies');
@@ -134,14 +140,14 @@ test('"Back" on portal detail pages: previous page, else the logical parent', as
 
   // from the list → back to the same list (with its tab)
   await page.goto('/app/orders');
-  await page.getByRole('link', { name: 'View the offers for order MG-R-2026-000118' }).click();
-  await expect(page).toHaveURL(/\/app\/orders\/ord_118/);
+  await page.getByRole('link', { name: 'View the offers for order MG1012' }).click();
+  await expect(page).toHaveURL(/\/app\/orders\/MG1012/);
   await back.click();
   await expect(page).toHaveURL('/app/orders');
 
   // opened directly (a notification email, a new tab) → the parent page
   for (const [path, parent] of [
-    ['/app/orders/ord_118', '/app/orders'],
+    ['/app/orders/MG1012', '/app/orders'],
     ['/app/companies/co_nile', '/app/companies'],
     ['/app/support/tickets/tk_21', '/app/support'],
     ['/app/notifications', '/app/new-request'], // /app → New Request
@@ -176,7 +182,7 @@ for (const [lang, t] of [
       search: 'Search by order number',
       sort: 'Sort',
       oldest: 'oldest',
-      detail: /^View the offers for order MG-R-/,
+      detail: /^View the offers for order MG10/,
       back: 'Back to the previous page',
     },
   ],
@@ -187,7 +193,7 @@ for (const [lang, t] of [
       search: 'ابحث برقم الطلب',
       sort: 'الترتيب',
       oldest: 'oldest',
-      detail: /^عرض عروض الطلب MG-R-/,
+      detail: /^عرض عروض الطلب MG10/,
       back: 'رجوع إلى الصفحة السابقة',
     },
   ],
@@ -203,12 +209,12 @@ for (const [lang, t] of [
       .getByRole('searchbox', { name: t.search })
       .or(page.getByLabel(t.search))
       .first()
-      .fill('MG-R-2026');
-    await expect(page).toHaveURL(/search=MG-R-2026/); // debounced into the URL
+      .fill('MG10');
+    await expect(page).toHaveURL(/search=MG10/); // debounced into the URL
     const filtered = page.url();
 
     await page.getByRole('link', { name: t.detail }).first().click();
-    await expect(page).toHaveURL(/\/app\/orders\/ord_/);
+    await expect(page).toHaveURL(/\/app\/orders\/MG10/);
     await page.getByRole('button', { name: t.back }).click();
 
     await expect(page).toHaveURL(filtered);
@@ -217,6 +223,6 @@ for (const [lang, t] of [
       'true',
     );
     await expect(page.getByRole('combobox', { name: t.sort })).toHaveValue('oldest');
-    await expect(page.getByLabel(t.search).first()).toHaveValue('MG-R-2026');
+    await expect(page.getByLabel(t.search).first()).toHaveValue('MG10');
   });
 }

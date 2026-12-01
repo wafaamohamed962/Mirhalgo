@@ -1,9 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
+import { mockCompanyApi } from './marketplace';
 import { mockMeApi, mockSupabase, seedSession, setLanguage } from './mocks';
 
 /*
- * Company portal flows (MW_004 B11) on the build with the MSW mocks on (+ demo tools, like the
- * preview). Every /api/company/* response the browser receives is kept and checked for
+ * Company portal flows (MW_004 B11, MW_005) on the build with the MSW mocks on, the company
+ * API answered by the unit-test fake (mockCompanyApi; the client's side is played through its
+ * helpers). Every /api/company/* response the browser receives is kept and checked for
  * privacy: no client contact data, no competitor name / id / alias.
  */
 
@@ -45,13 +47,16 @@ function recordCompanyResponses(page: Page) {
 const overflow = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 
+let fake: Awaited<ReturnType<typeof mockCompanyApi>>;
+
 test.beforeEach(async ({ page }) => {
   await seedSession(page, 'company');
   await mockSupabase(page, 'company', 'approved');
   await mockMeApi(page, 'company', 'approved');
+  fake = await mockCompanyApi(page); // last: it runs first
 });
 
-test('submit an offer → offers, badges and the log follow; it survives a reload; Reset demo data', async ({
+test('submit an offer → the client accepts → Mark as delivered; the log follows; reload-safe', async ({
   page,
 }) => {
   test.slow(); // the longest company flow (~14 s alone): past the 30 s default under the full run
@@ -76,7 +81,7 @@ test('submit an offer → offers, badges and the log follow; it survives a reloa
   await form.getByLabel(/Amount in Egyptian pounds/).fill('٧٥٠٠');
   await form.getByLabel('Transit time').fill('2');
   await form.getByRole('button', { name: 'Send offer' }).click();
-  await expect(page.getByText(/was sent and is now under review/)).toBeVisible();
+  await expect(page.getByText(/was sent and now awaits the client response/)).toBeVisible();
   await expect(form).toBeHidden();
 
   // our offers: the new one, with its total; it survives a reload (persisted per account)
@@ -96,23 +101,35 @@ test('submit an offer → offers, badges and the log follow; it survives a reloa
     },
   );
 
-  // Reset demo data (dev / staging): back to the fixtures
-  await page.goto('/company/settings');
-  const demo = page.getByRole('region', { name: 'Demo tools' });
-  await demo.getByRole('button', { name: 'Reset demo data' }).click();
+  // the client accepts it → Accepted; we mark it delivered (with a confirmation)
+  const offer = fake.state.offers.filter((o) => o.orderId === id).at(-1)!;
+  fake.helpers.acceptOffer(offer.id);
+  await page.goto('/company/offers?status=accepted');
   await page
-    .getByRole('dialog', { name: 'Reset the demo data?' })
-    .getByRole('button', { name: 'Reset demo data' })
+    .getByRole('button', { name: `Mark request ${id} as delivered` })
+    .click({ timeout: 15_000 });
+  await page
+    .getByRole('dialog', { name: `Mark request ${id} as delivered` })
+    .getByRole('button', { name: 'Yes, it was delivered' })
     .click();
-  await expect(page.getByText('The demo data was reset.')).toBeVisible();
-  await page.goto(`/company/offers?search=${id}`);
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByText('7,500 EGP')).toHaveCount(0);
+  await expect(page.getByText('The delivery was recorded.')).toBeVisible();
+  await expect(page.getByRole('button', { name: `Mark request ${id} as delivered` })).toHaveCount(
+    0,
+  );
 
-  // privacy over everything the API sent
+  // after acceptance the winner sees the client contact in the order details
+  await page.goto(`/company/requests?order=${id}`);
+  await expect(page.getByRole('heading', { name: 'Client details' })).toBeVisible({
+    timeout: 15_000,
+  });
+
+  // privacy: nothing before acceptance carries client data; no competitor data ever
   expect(bodies.length).toBeGreaterThan(5);
   for (const body of bodies) {
-    for (const value of [...CLIENT_VALUES, ...COMPETITOR_VALUES]) expect(body).not.toContain(value);
+    for (const value of COMPETITOR_VALUES) expect(body).not.toContain(value);
+    if (!body.includes('"client":{')) {
+      for (const value of CLIENT_VALUES) expect(body).not.toContain(value);
+    }
   }
 });
 
@@ -146,17 +163,19 @@ test('Arabic: comparison shows competitors as numbers; an inquiry reply is final
   }
 });
 
-test('suspension (demo switch): Submit offer is disabled with an explanation everywhere', async ({
+test('suspended (approve-company --suspend): Submit offer is disabled with an explanation everywhere', async ({
   page,
 }) => {
+  fake.helpers.setOfferSubmission('suspended');
   await setLanguage(page, 'en');
   await page.goto('/company/settings');
-  const demo = page.getByRole('region', { name: 'Demo tools' });
-  // the switch's checkbox is visually hidden: people click its label
-  await demo.getByText('Simulate a suspension of offer submission').click({ timeout: 15_000 });
   await expect(
     page.getByRole('region', { name: 'Offer submission status' }).getByText('Suspended'),
-  ).toBeVisible();
+  ).toBeVisible({ timeout: 15_000 });
+  await page.goto('/company/overview');
+  await expect(page.getByText(/suspended offer submission for your account/)).toBeVisible({
+    timeout: 15_000,
+  });
 
   await page.goto('/company/requests');
   await expect(page.getByText(/suspended offer submission for your account/)).toBeVisible({

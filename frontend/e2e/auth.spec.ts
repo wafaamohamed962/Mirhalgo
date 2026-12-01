@@ -374,7 +374,7 @@ test('a pending company opening a customer URL: its status page, and Back never 
   await mockApi(page, { '/me': meAs('company', 'pending_review') });
 
   // the role guard redirects (replace); opened directly, Back goes to a page a company can open
-  await page.goto('/app/orders/ord_118');
+  await page.goto('/app/orders/MG1012');
   await expect(page).toHaveURL('/company/application-status', { timeout: 15_000 });
   await expect(page.getByText('Pending review')).toBeVisible();
   await page.getByRole('button', { name: 'Back to the previous page' }).click();
