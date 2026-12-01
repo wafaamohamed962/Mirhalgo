@@ -11,6 +11,7 @@ import type {
   InquiryStatus,
   InternationalScope,
   OfferStatus,
+  OfferSubmissionStatus,
   OfferTemplate,
   OrderStatus,
   ServiceCategory,
@@ -115,6 +116,9 @@ export type CompanyRow = {
   activities: string[];
   commercial_register_number: string;
   tax_number: string;
+  whatsapp: string | null;
+  /** MW_005: set by approve-company (--suspend / --allow) */
+  offer_submission: OfferSubmissionStatus;
 };
 
 /** Reference lists (MW_003): public read of active rows, written by migrations only. */
@@ -302,7 +306,7 @@ export type Database = {
         Partial<Pick<ContactMessageRow, 'email_sent'>>
       >;
       // MW_002: written only through create_company_registration(); read by the backend.
-      companies: Table<CompanyRow, never, never>;
+      companies: Table<CompanyRow, never, Partial<Pick<CompanyRow, 'offer_submission'>>>;
       company_documents: Table<CompanyDocumentRow, never, never>;
       company_services: Table<
         Record<string, unknown> & {

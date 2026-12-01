@@ -11,7 +11,8 @@
     "test": "vitest run",
     "cleanup:companies": "node --env-file-if-exists=.env dist/scripts/cleanupCompanyRegistrations.js",
     "cleanup": "node --env-file-if-exists=.env dist/scripts/cleanup.js",
-    "seed:demo-company": "node --env-file-if-exists=.env dist/scripts/seedDemoCompany.js"
+    "seed:demo-company": "node --env-file-if-exists=.env dist/scripts/seedDemoCompany.js",
+    "approve-company": "node --env-file-if-exists=.env dist/scripts/approveCompany.js"
   },
   "dependencies": {
     "@mirhalgo/shared": "*",

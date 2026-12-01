@@ -71,8 +71,15 @@ vi.mock('../src/services/users.js', () => ({
 }));
 vi.mock('../src/services/reference.js', () => ({ assertCompanyLocation: calls.location }));
 
-const { DEMO_DEFAULTS, SeedError, demoDocuments, demoRegistration, parseSeedInput, runSeed } =
-  await import('../src/services/demoCompany.js');
+const {
+  DEMO_COMPANIES,
+  DEMO_DEFAULTS,
+  SeedError,
+  demoDocuments,
+  demoRegistration,
+  parseSeedInput,
+  runSeed,
+} = await import('../src/services/demoCompany.js');
 
 const env = { DEMO_COMPANY_PASSWORD: PASSWORD };
 const input = (argv: string[] = ['--yes'], extra: Record<string, string> = {}) =>
@@ -123,6 +130,7 @@ beforeEach(() => {
 describe('parseSeedInput', () => {
   it('defaults: the spec email and the approved fake values; dry run unless --yes', () => {
     expect(parseSeedInput([], env, 'development')).toEqual({
+      spec: DEMO_COMPANIES[0],
       action: 'seed',
       write: false,
       resetPassword: false,
@@ -162,6 +170,32 @@ describe('demo data', () => {
       taxNumber: '999000001',
       password: PASSWORD,
     });
+  });
+
+  it('MW_005: two more companies with different services, fixed fake values, no env overrides', () => {
+    const [, second, third] = DEMO_COMPANIES;
+    const extra = { DEMO_COMPANY_EMAIL: 'demo@x.test', DEMO_COMPANY_CR: '1234567890' };
+    const two = demoRegistration(
+      parseSeedInput(['--yes'], { ...env, ...extra }, 'development', second),
+    );
+    expect(two).toMatchObject({
+      email: 'demo.company2@mirhalgo.com',
+      region: 'EG-C',
+      activities: ['international', 'domestic'],
+      international: { scope: 'both', modes: ['sea', 'land'] },
+      domestic: { allRegions: true },
+      commercialRegisterNumber: '9990000002',
+    });
+    const three = demoRegistration(parseSeedInput(['--yes'], env, 'development', third));
+    expect(three).toMatchObject({
+      email: 'demo.company3@mirhalgo.com',
+      activities: ['international', 'china'],
+      international: { scope: 'shipping', modes: ['air'] },
+      china: { sites: ['shein', 'alibaba', '1688', 'taobao'] },
+      taxNumber: '999000003',
+    });
+    const emails = DEMO_COMPANIES.map((c) => c.defaults.email);
+    expect(new Set(emails).size).toBe(3);
   });
 
   it('a weak password fails the sign-up policy, without printing it', () => {

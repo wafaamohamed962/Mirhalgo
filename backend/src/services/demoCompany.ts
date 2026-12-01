@@ -29,13 +29,104 @@ export const DEMO_DEFAULTS = {
   taxNumber: '999000001',
 } as const;
 
-const STATUS_NOTE = 'demo seed (MW_004)';
+/**
+ * The demo companies (MW_005 spec §9): the MW_004 one + two more with different services, so
+ * one order gets offers from two companies (comparison, "not selected"):
+ *   1. international sea / air / land, shipping + customs
+ *   2. international sea / land, shipping + customs + domestic land in every region
+ *   3. international air, shipping only + Chinese sites / SHEIN
+ * A sea order reaches 1 + 2, an air shipping order 1 + 3, domestic 2, China 3.
+ */
+export type DemoCompanySpec = {
+  key: 'company1' | 'company2' | 'company3';
+  /** Where it is registered (a region of Egypt). */
+  region: string;
+  label: string;
+  defaults: { email: string; phone: string; commercialRegister: string; taxNumber: string };
+  /** Only the MW_004 company reads DEMO_COMPANY_EMAIL / _PHONE / _CR / _TAX. */
+  envOverrides: boolean;
+  services: Record<string, unknown>;
+};
+
+export const DEMO_COMPANIES: readonly DemoCompanySpec[] = [
+  {
+    key: 'company1',
+    region: 'EG-ALX',
+    label: 'international sea / air / land, shipping + customs',
+    defaults: DEMO_DEFAULTS,
+    envOverrides: true,
+    services: {
+      activities: ['international'],
+      international: {
+        modes: ['sea', 'air', 'land'],
+        scope: 'both',
+        countries: ['SA', 'AE', 'CN', 'TR', 'GB'],
+        regions: ['gulf', 'europe', 'china'],
+      },
+    },
+  },
+  {
+    key: 'company2',
+    region: 'EG-C',
+    label: 'international sea / land (shipping + customs) + domestic, all regions',
+    defaults: {
+      email: 'demo.company2@mirhalgo.com',
+      phone: '+201000000002',
+      commercialRegister: '9990000002',
+      taxNumber: '999000002',
+    },
+    envOverrides: false,
+    services: {
+      activities: ['international', 'domestic'],
+      international: {
+        modes: ['sea', 'land'],
+        scope: 'both',
+        countries: ['SA', 'AE'],
+        regions: ['gulf'],
+      },
+      domestic: {
+        allRegions: true,
+        regions: [],
+        vehicleTypes: ['box_truck', 'trailer'],
+        fleetSize: '40',
+      },
+    },
+  },
+  {
+    key: 'company3',
+    region: 'EG-GZ',
+    label: 'international air (shipping) + Chinese sites / SHEIN',
+    defaults: {
+      email: 'demo.company3@mirhalgo.com',
+      phone: '+201000000003',
+      commercialRegister: '9990000003',
+      taxNumber: '999000003',
+    },
+    envOverrides: false,
+    services: {
+      activities: ['international', 'china'],
+      international: {
+        modes: ['air'],
+        scope: 'shipping',
+        countries: ['CN', 'AE'],
+        regions: ['china'],
+      },
+      china: {
+        sites: ['shein', 'alibaba', '1688', 'taobao'],
+        services: ['purchasing', 'consolidation', 'shipping_to_egypt'],
+      },
+    },
+  },
+];
+
+const STATUS_NOTE = 'demo seed (MW_004 / MW_005)';
 const DEMO_COUNTRY = 'EG';
 
 /** A problem the operator must fix; printed as one line, nothing secret in it. */
 export class SeedError extends Error {}
 
 export type SeedInput = {
+  spec: DemoCompanySpec;
   action: 'seed' | 'remove';
   /** false = dry run: validate only, never touch the database. */
   write: boolean;
@@ -55,6 +146,7 @@ export function parseSeedInput(
   argv: readonly string[],
   env: Record<string, string | undefined>,
   nodeEnv: string,
+  spec: DemoCompanySpec = DEMO_COMPANIES[0]!,
 ): SeedInput {
   const unknown = argv.filter((arg) => !(FLAGS as readonly string[]).includes(arg));
   if (unknown.length) throw new SeedError(`unknown option(s): ${unknown.join(' ')}`);
@@ -71,14 +163,16 @@ export function parseSeedInput(
   if (action === 'seed' && !password) {
     throw new SeedError('DEMO_COMPANY_PASSWORD is not set (backend/.env).');
   }
+  const own = (name: string) => (spec.envOverrides ? env[name] : undefined);
   return {
+    spec,
     action,
     write: has('--yes'),
     resetPassword: has('--reset-password'),
-    email: env.DEMO_COMPANY_EMAIL || DEMO_DEFAULTS.email,
-    phone: env.DEMO_COMPANY_PHONE || DEMO_DEFAULTS.phone,
-    commercialRegister: env.DEMO_COMPANY_CR || DEMO_DEFAULTS.commercialRegister,
-    taxNumber: env.DEMO_COMPANY_TAX || DEMO_DEFAULTS.taxNumber,
+    email: own('DEMO_COMPANY_EMAIL') || spec.defaults.email,
+    phone: own('DEMO_COMPANY_PHONE') || spec.defaults.phone,
+    commercialRegister: own('DEMO_COMPANY_CR') || spec.defaults.commercialRegister,
+    taxNumber: own('DEMO_COMPANY_TAX') || spec.defaults.taxNumber,
     password,
   };
 }
@@ -90,21 +184,15 @@ export function parseSeedInput(
 export function demoRegistration(input: SeedInput): CompanyRegistration {
   const password = input.password ?? '';
   const parsed = companyRegistrationSchema.safeParse({
-    ...demo,
+    ...demo[input.spec.key],
     email: input.email,
     phone: input.phone,
     whatsappSameAsMobile: true,
     country: DEMO_COUNTRY,
-    region: 'EG-ALX',
+    region: input.spec.region,
     password,
     confirmPassword: password,
-    activities: ['international'],
-    international: {
-      modes: ['sea', 'air', 'land'],
-      scope: 'both',
-      countries: ['SA', 'AE', 'CN', 'TR', 'GB'],
-      regions: ['gulf', 'europe', 'china'],
-    },
+    ...input.spec.services,
     yearsInBusiness: '12',
     commercialRegisterNumber: input.commercialRegister,
     taxNumber: input.taxNumber,
@@ -279,7 +367,7 @@ export async function runSeed(input: SeedInput, projectRef: string): Promise<str
   if (!input.write) {
     return [
       ...lines,
-      `dry run: ${maskEmail(app.email)} is valid (approved company, EG / Alexandria). ` +
+      `dry run: ${maskEmail(app.email)} is valid (approved company: ${input.spec.label}). ` +
         'Nothing read or written; add --yes.',
     ];
   }
