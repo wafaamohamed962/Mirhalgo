@@ -66,14 +66,13 @@ Copy the blocks from [`.env.example`](.env.example) into two files. **Never comm
 
 **`frontend/.env`** (public, ends up in the browser bundle):
 
-| Variable                     | Value                                                                                                        |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `VITE_SUPABASE_URL`          | `https://wpcpxmwkihaismxbdxip.supabase.co`                                                                   |
-| `VITE_SUPABASE_ANON_KEY`     | Supabase → Project Settings → API keys → **anon / publishable**                                              |
-| `VITE_API_URL`               | `http://localhost:4000` (prod: the Render URL)                                                               |
-| `VITE_USE_MOCKS`             | `true`: customer-portal data from the MSW mocks (until the API exists). New Request is always real           |
-| `VITE_SHOW_COMPANY_IDENTITY` | `true` (default) · `false` hides company names in the directory                                              |
-| `VITE_DEMO_TOOLS`            | `true` on a staging / preview build: company portal demo tools (always on in development, off in production) |
+| Variable                     | Value                                                                                              |
+| ---------------------------- | -------------------------------------------------------------------------------------------------- |
+| `VITE_SUPABASE_URL`          | `https://wpcpxmwkihaismxbdxip.supabase.co`                                                         |
+| `VITE_SUPABASE_ANON_KEY`     | Supabase → Project Settings → API keys → **anon / publishable**                                    |
+| `VITE_API_URL`               | `http://localhost:4000` (prod: the Render URL)                                                     |
+| `VITE_USE_MOCKS`             | `true`: customer-portal data from the MSW mocks (until the API exists). New Request is always real |
+| `VITE_SHOW_COMPANY_IDENTITY` | `true` (default) · `false` hides company names in the directory                                    |
 
 **`backend/.env`** (secret, server only):
 
@@ -251,27 +250,25 @@ logged-in user's `profiles` row through RLS (`services/api/ownProfile.ts`): firs
 gender, email, phone. Only the avatar image is still mocked. Email/phone are read-only (the
 "Change email/phone" buttons are hidden until the real API supports it).
 **New Request is real** (MW_003), also with mocks on: the forms, drafts, uploads, orders,
-reference lists and `/me/summary` pass through MSW to the API (`onUnhandledFrame: 'bypass'`;
-real order references `MG…` pass through the mocked `/orders/:id`). My Orders, Companies and
-Account › Balance are still mocked, so a real order does not appear in My Orders yet.
+reference lists and `/me/summary` pass through MSW to the API (`onUnhandledFrame: 'bypass'`).
+**My Orders is real too since MW_005** (`services/api/orders.ts`): the fake orders and offers
+were removed from the mocks. Companies, Account, Notifications and Help & Support are still
+mocked (the mocked notifications still link to the old fake order ids).
 
-**Company portal mocks (MW_004):** `frontend/src/services/api/company.ts` (`companyApi`, one
-function per spec B12 endpoint, typed with `@mirhalgo/shared/companyPortal`). MSW answers them
-from `src/mocks/company` (fixtures: 6 fictional companies, 28 orders, offers, inquiries; 400 ms
-latency) and behaves like the future backend:
+**Company portal (MW_005: real API).** `frontend/src/services/api/company.ts` (`companyApi`)
+calls the real `/api/company/*` endpoints: Overview, Available requests, offers, Our offers and
+Client inquiries. Two parts stay mocked in `src/mocks/company` (out of scope):
 
-- 401 without a session, 403 for a non-company account;
-- **privacy in the handlers:** orders never carry client contact data (`toCompanyOrder` in
-  `shared`), competitor offers come as "Competitor company #N" without id / name / alias, and
-  companies that hide their offers are only counted;
-- the rules: submit only on assigned open requests, with the order's template; edit only
-  while under review; submit and edit blocked while submission is suspended; one final reply
-  per inquiry.
+- **Competitor offers** (`/company/competitors[/:orderId]`) over fictional fixtures, with the
+  MW_004 privacy rules (competitors as "Competitor company #N", hidden ones only counted);
+- **the Settings saves** (contact, offer privacy, password): kept per account in
+  `localStorage` (`mirhalgo.companyDemo.v3.<userId>`) and applied over the real account
+  (`GET /company/me` is answered with the real account + the saved changes). Without mocks
+  (`VITE_USE_MOCKS=false`) the page shows these settings as "coming soon" instead.
 
-Changes are saved **per account in `localStorage`** (`mirhalgo.companyDemo.v1.<userId>`), so
-the demo survives a reload. Settings → **Demo tools** (dev, or `VITE_DEMO_TOOLS=true`): "Reset
-demo data" and a switch that simulates a suspension of offer submission. Role and company
-status are real (`GET /api/me`). The demo company login: see "Demo company account" above.
+The demo tools of MW_004 (reset, suspension switch) are gone: suspend or allow a company with
+`npm run approve-company -w backend -- <email> --suspend | --allow`. The demo accounts: see
+"Demo accounts for the marketplace" above.
 
 When the real API exists: implement the same endpoints, set `VITE_USE_MOCKS=false` and delete
 `src/mocks` (+ `public/mockServiceWorker.js`). Demo codes in the mocks: OTP `123456`

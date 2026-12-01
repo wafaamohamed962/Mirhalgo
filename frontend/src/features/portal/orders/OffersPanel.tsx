@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Clock, Columns3, LayoutList, MessageSquare } from 'lucide-react';
 import {
@@ -114,10 +114,12 @@ function Questions({ offer }: { offer: ClientOffer }) {
 function OfferCard({
   offer,
   order,
+  isNew,
   onAction,
 }: {
   offer: ClientOffer;
   order: ClientOrderDetails;
+  isNew: boolean;
   onAction: (kind: 'accept' | 'reject' | 'ask') => void;
 }) {
   const { t } = useTranslation();
@@ -141,7 +143,7 @@ function OfferCard({
             <h3 className="font-semibold text-heading">
               {offer.company?.name ?? partnerName(offer.partnerNumber)}
             </h3>
-            {offer.isNew && (
+            {isNew && (
               <span className="rounded-full bg-violet-600 px-2 text-caption font-semibold text-white">
                 {t('portal.offers.new')}
               </span>
@@ -264,11 +266,22 @@ function Comparison({ offers }: { offers: ClientOffer[] }) {
   );
 }
 
+/**
+ * Offers that were new when this page showed them. Each read marks offers as seen on the
+ * server, so the 30 s refresh answers isNew:false: keep the tag for the whole visit.
+ */
+function useNewOfferIds(offers: ClientOffer[]) {
+  const ids = useRef(new Set<string>());
+  for (const offer of offers) if (offer.isNew) ids.current.add(offer.id);
+  return ids.current;
+}
+
 export function OffersPanel({ order }: { order: ClientOrderDetails }) {
   const { t } = useTranslation();
   const partnerName = usePartnerName();
   const [dialog, setDialog] = useState<Dialog>(null);
   const [compare, setCompare] = useState(false);
+  const newIds = useNewOfferIds(order.offers);
   const close = () => setDialog(null);
   // the order, the list (counts, badges) and the balance all follow an action
   const sync = { invalidate: [keys.orders, keys.summary] };
@@ -329,6 +342,7 @@ export function OffersPanel({ order }: { order: ClientOrderDetails }) {
               <OfferCard
                 offer={offer}
                 order={order}
+                isNew={newIds.has(offer.id)}
                 onAction={(kind) => setDialog({ kind, offer })}
               />
             </li>

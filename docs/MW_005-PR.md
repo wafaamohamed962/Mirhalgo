@@ -77,16 +77,40 @@ Spec: [`docs/MW_005.md`](MW_005.md) · Plan: [`docs/MW_005-plan.md`](MW_005-plan
 16. "Completed" in Our offers = our accepted offer on a completed order; the KPI periods use
     Cairo for "this month".
 17. A cancelled order's reason is stored on the order and in the status history.
+18. **A company whose offer submission is suspended is not matched** to orders submitted
+    during the suspension, and allowing it again does not bring those orders back. This is the
+    spec's literal rule (§3: "approved, and offer submission is allowed"; matches are created
+    once). Alternative for the Team Lead: match suspended companies too and only block their
+    offers (already enforced by `submit_offer` / `update_offer`).
+19. Questions on a cancelled or completed order stay answerable but no longer count as
+    "awaiting reply" (badge + Overview).
+20. Without mocks, the company Settings saves (out of scope) are shown as "coming soon".
+
+## Fixes after the code review (2026-12-01)
+
+- Company Settings saves no longer flip back: the mock keeps them per account and answers
+  `GET /company/me` with the real account + the changes; without mocks they are not offered
+  (they had no endpoint → 404). The test harness now orders handlers like the browser (the
+  app mocks before the real API).
+- "New" offer tags stay for the whole visit (the 30 s refresh used to clear them); the server
+  stamps "seen" only on the offers it returned (one arriving meanwhile stays new).
+- Open questions on cancelled / completed orders leave the "awaiting reply" badge (migration
+  `20261201000004_dashboard_open_inquiries.sql`) and the Overview list.
+- `seed:demo-company` runs without `DEMO_CUSTOMER_PASSWORD` (the client is skipped with a
+  message); `--remove` refuses up front, naming the orders, when a client's order keeps the
+  company's accepted offer (instead of a foreign-key error half way).
+- The `order_delivered` audit line carries the order reference; README demo-tools text removed.
+- Each fix has a regression test that fails on the old code.
 
 ## Tests
 
 | Suite             | Before | After |
 | ----------------- | -----: | ----: |
 | shared (Vitest)   |    140 |   150 |
-| backend (Vitest)  |    146 |   183 |
-| frontend (Vitest) |    222 |   219 |
+| backend (Vitest)  |    146 |   188 |
+| frontend (Vitest) |    222 |   221 |
 | E2E (Playwright)  |     97 |    97 |
-| PGlite SQL checks |      — |    35 |
+| PGlite SQL checks |      — |    36 |
 
 - PGlite (`scratchpad/pg/check.mjs`, outside the repo like earlier phases): matching rules,
   every transition and error, idempotent repeats, one accepted offer, ledger once per order,
@@ -105,6 +129,9 @@ _Pending: needs `DEMO_CUSTOMER_PASSWORD` in `backend/.env`, then the demo seed a
 journey script._
 
 ## Open items
+
+- Migration `20261201000004_dashboard_open_inquiries.sql` is written and checked on PGlite
+  (36 checks) but **not pushed** to `mirhalgo_v1` yet (waiting for the developer's OK).
 
 - Deployed preview (needs the Render + static-host accounts) and Lighthouse there.
 - Demo video (the developer records it; steps below).

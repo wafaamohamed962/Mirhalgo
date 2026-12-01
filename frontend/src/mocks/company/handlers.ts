@@ -21,9 +21,9 @@ import { COMPANIES, SELF_ID, type MockCompanyOrder, type MockOffer } from './fix
  * MSW handlers for the parts of the company portal that stay mocked in MW_005 (out of scope):
  * - Competitor offers (GET /company/competitors[/:orderId]) over fictional fixtures, with the
  *   MW_004 privacy rules (no competitor id / name / alias, hidden offers only counted);
- * - the settings saves (contact, privacy, password). They answer with the REAL account
- *   (GET /api/company/me, fetched past the mock) plus the change, which a reload forgets
- *   (plan §5 Q2).
+ * - the settings saves (contact, privacy, password), kept per account: GET /company/me answers
+ *   with the REAL account (fetched past the mock) plus the saved changes, so a save stays
+ *   (plan §5 Q2; without mocks the settings page shows them read-only).
  * Everything else (/company/me, dashboard, requests, offers, inquiries) is the real API.
  */
 
@@ -106,7 +106,7 @@ export function createCompanyHandlers(
 
   /** The real account (the request goes past the mock), merged with a mocked change. */
   async function realAccount(request: Request): Promise<CompanyAccount | null> {
-    const url = request.url.replace(/\/company\/settings\/.*$/, '/company/me');
+    const url = request.url.replace(/\/company\/(settings\/.*|me)$/, '/company/me');
     const response = await fetch(
       bypass(
         new Request(url, {
@@ -172,6 +172,14 @@ export function createCompanyHandlers(
 
   return [
     http.get(
+      api('/me'),
+      route(async ({ state }, request) => {
+        const account = await realAccount(request);
+        return account ? ok({ ...account, ...state.overrides }) : fail(503, 'NETWORK_ERROR');
+      }),
+    ),
+
+    http.get(
       api('/competitors'),
       route(({ state }) => {
         const rows: CompetitorRow[] = newest(
@@ -206,9 +214,9 @@ export function createCompanyHandlers(
         if (!input) return fail(400, 'VALIDATION_ERROR');
         const account = await realAccount(request);
         if (!account) return fail(503, 'NETWORK_ERROR');
-        Object.assign(ctx.state.settings, input);
+        Object.assign(ctx.state.overrides, input);
         store.save(ctx.accountId);
-        return ok({ ...account, ...input });
+        return ok({ ...account, ...ctx.state.overrides });
       }),
     ),
 
@@ -219,9 +227,9 @@ export function createCompanyHandlers(
         if (!input) return fail(400, 'VALIDATION_ERROR');
         const account = await realAccount(request);
         if (!account) return fail(503, 'NETWORK_ERROR');
-        ctx.state.settings.hideOffers = input.hideOffers;
+        ctx.state.overrides.hideOffers = input.hideOffers;
         store.save(ctx.accountId);
-        return ok({ ...account, hideOffers: input.hideOffers });
+        return ok({ ...account, ...ctx.state.overrides });
       }),
     ),
 

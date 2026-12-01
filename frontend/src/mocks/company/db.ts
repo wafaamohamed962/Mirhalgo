@@ -1,5 +1,5 @@
-import type { OfferSubmissionStatus } from '@mirhalgo/shared';
-import { buildFixtures, SELF_DEFAULTS } from './fixtures';
+import type { CompanyAccount } from '@mirhalgo/shared';
+import { buildFixtures } from './fixtures';
 
 /*
  * Company portal mock state (MW_004 B1), persisted in localStorage PER ACCOUNT. Since MW_005 it
@@ -7,7 +7,7 @@ import { buildFixtures, SELF_DEFAULTS } from './fixtures';
  * bumps STATE_VERSION, which starts every account again.
  */
 
-const STATE_VERSION = 2;
+const STATE_VERSION = 3;
 const KEY_PREFIX = `mirhalgo.companyDemo.v${STATE_VERSION}.`;
 
 /** localStorage, or an in-memory stand-in in tests. */
@@ -17,13 +17,8 @@ export function createCompanyState(now = Date.now()) {
   const data = buildFixtures(now);
   return {
     version: STATE_VERSION,
-    settings: {
-      /** null → the login email (known only from the session). */
-      contactEmail: null as string | null,
-      contactPhone: SELF_DEFAULTS.contactPhone,
-      hideOffers: SELF_DEFAULTS.hideOffers,
-      offerSubmission: SELF_DEFAULTS.offerSubmission as OfferSubmissionStatus,
-    },
+    /** Mocked settings saves, applied over the real account (GET /company/me). */
+    overrides: {} as Partial<Pick<CompanyAccount, 'contactEmail' | 'contactPhone' | 'hideOffers'>>,
     orders: data.orders,
     offers: data.offers,
     inquiries: data.inquiries,

@@ -2,6 +2,7 @@ import { StrictMode, type ReactNode } from 'react';
 import { configure, render } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryRouter, Navigate, RouterProvider } from 'react-router';
+import { getResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import type { Session } from '@supabase/supabase-js';
 import { vi } from 'vitest';
@@ -68,9 +69,9 @@ export function fakeApi(): FakeCompanyApi {
 }
 
 /**
- * The settings mocks read the real account with msw bypass(), which skips every handler (it
- * would go to the network). In tests that one call is sent back through MSW without the
- * bypass marker, so the fake API answers it like the real backend would.
+ * The company mocks read the real account with msw bypass(), which skips every handler (it
+ * would go to the network). In tests the fake real API answers that one call directly, like
+ * the backend behind the service worker would.
  */
 let wrappedFetch: typeof fetch | null = null;
 function answerBypassedAccount() {
@@ -83,7 +84,10 @@ function answerBypassedAccount() {
     ) {
       if (new URL(input.url).pathname.endsWith('/api/company/me')) {
         const authorization = input.headers.get('authorization') ?? '';
-        return next(new Request(input.url, { headers: { authorization } }));
+        return getResponse(
+          fakeApi().handlers,
+          new Request(input.url, { headers: { authorization } }),
+        ).then((response) => response ?? new Response(null, { status: 404 }));
       }
     }
     return next(input, init);
@@ -94,9 +98,10 @@ function answerBypassedAccount() {
 /** Fresh fake API + mock state for each test (call after server.listen()). */
 export function resetCompanyMocks() {
   current = createFakeCompanyApi();
+  // like the browser: the app's mocks (service worker) first, the real API (the fake) behind
   server.resetHandlers(
-    ...current.handlers,
     ...createCompanyHandlers(createCompanyStore(memoryStorage()), { latency: 0 }),
+    ...current.handlers,
   );
   answerBypassedAccount();
 }

@@ -336,10 +336,35 @@ async function updateDemoCompany(
   return lines;
 }
 
+/**
+ * MW_005: an order keeps its accepted offer (the database refuses to delete it). Removing a
+ * company that won an order of a real client would fail half way, so stop first and name them.
+ */
+async function assertNoAcceptedOffers(companyId: string) {
+  const { data, error } = await db
+    .from('offers')
+    .select('order_id')
+    .eq('company_id', companyId)
+    .eq('status', 'accepted');
+  if (error) throw error;
+  const orderIds = (data ?? []).map((o) => o.order_id);
+  if (!orderIds.length) return;
+  const { data: orders, error: ordersError } = await db
+    .from('orders')
+    .select('reference')
+    .in('id', orderIds);
+  if (ordersError) throw ordersError;
+  const references = (orders ?? []).map((o) => o.reference).join(', ');
+  throw new SeedError(
+    `this demo company won client orders (${references}): those orders keep its accepted offer. Nothing removed.`,
+  );
+}
+
 async function removeDemoCompany(input: SeedInput): Promise<string[]> {
   const profile = await findProfileByEmail(input.email);
   if (!profile) return [`${maskEmail(input.email)} does not exist: nothing to remove.`];
   await assertIsDemoCompany(profile, input);
+  await assertNoAcceptedOffers(profile.id);
   if (!(await deleteCompany(profile.id))) {
     throw new SeedError('the files could not be removed (account kept): run --remove again.');
   }

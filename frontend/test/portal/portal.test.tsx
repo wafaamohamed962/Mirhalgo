@@ -223,6 +223,20 @@ describe('my orders (MW_005: real API)', () => {
     expect(main().queryByRole('button', { name: 'Cancel request' })).not.toBeInTheDocument();
   });
 
+  it('"New" stays for the whole visit, even after a refresh (the server marked them seen)', async () => {
+    const user = userEvent.setup();
+    renderPortal('/app/orders/MG1012?tab=offers');
+    expect(await main().findAllByText('New')).toHaveLength(2);
+    expect(orderRecords.MG1012!.offers.every((o) => o.seen)).toBe(true);
+    // an action refreshes the order: the new response says isNew:false for both
+    await user.click(main().getAllByRole('button', { name: 'Ask a question' })[0]!);
+    const dialog = screen.getByRole('dialog', { name: 'Ask a question' });
+    await user.type(within(dialog).getByLabelText(/Your question/), 'Is insurance included?');
+    await user.click(within(dialog).getByRole('button', { name: 'Send' }));
+    expect(await main().findByText('Is insurance included?')).toBeInTheDocument();
+    expect(main().getAllByText('New')).toHaveLength(2);
+  });
+
   it('reject with an optional reason (max 300); ask a question → it shows under the offer', async () => {
     const user = userEvent.setup();
     renderPortal('/app/orders/MG1011?tab=offers');

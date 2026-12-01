@@ -42,8 +42,7 @@ export function parseCustomerSeedInput(
   const action = argv.includes('--remove') ? 'remove' : 'seed';
   const password = env.DEMO_CUSTOMER_PASSWORD?.length ? env.DEMO_CUSTOMER_PASSWORD : null;
   if (action === 'seed') {
-    if (!password) throw new SeedError('DEMO_CUSTOMER_PASSWORD is not set (backend/.env).');
-    if (!passwordSchema.safeParse(password).success) {
+    if (password && !passwordSchema.safeParse(password).success) {
       throw new SeedError('DEMO_CUSTOMER_PASSWORD does not meet the sign-up password policy.');
     }
   }
@@ -73,6 +72,10 @@ async function existingDemoCustomer(email: string) {
 /** Seeds (or re-checks) the demo client. Without `write` nothing is read or written. */
 export async function runCustomerSeed(input: CustomerSeedInput): Promise<string[]> {
   const who = maskEmail(input.email);
+  // optional (an MW_004 setup has only the company password): the companies still seed
+  if (input.action === 'seed' && !input.password) {
+    return ['DEMO_CUSTOMER_PASSWORD is not set (backend/.env): the demo client was skipped.'];
+  }
   if (!input.write) {
     return [
       `dry run: would ${input.action === 'remove' ? 'remove' : 'seed'} the demo client ${who}.`,

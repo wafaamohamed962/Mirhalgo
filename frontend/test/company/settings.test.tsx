@@ -1,13 +1,14 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
+import { flags } from '../../src/lib/env';
 import type { CompanyAccount } from '@mirhalgo/shared';
 import { companyFetch, fakeApi, renderCompany, resetCompanyMocks, server } from './renderCompany';
 
 /*
  * Account settings (MW_004 spec B9, MW_005 plan Q2 + Q3): the identity and the submission
- * status come from the real API; the saves stay mocked (answered with the real account + the
- * change, forgotten on reload); no demo tools any more.
+ * status come from the real API; the saves stay mocked (kept per account and applied over the
+ * real account); without mocks they are not offered; no demo tools any more.
  */
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
@@ -42,10 +43,13 @@ describe('Account settings', { timeout: 20_000 }, () => {
     await user.click(company.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText('The contact details were saved.')).toBeInTheDocument();
     expect(email).toHaveValue('ops@alex.example');
-    // mocked save (plan Q2): the real account is unchanged
-    expect((await companyFetch<CompanyAccount>('/me')).contactEmail).toBe(
+    // mocked save (plan Q2), kept for this account: the account read after it shows the change
+    // (it used to flip back to the real value); the login email is never changed
+    const account = await companyFetch<CompanyAccount>('/me');
+    expect([account.contactEmail, account.email]).toEqual([
+      'ops@alex.example',
       'demo.company@mirhalgo.com',
-    );
+    ]);
   });
 
   it('offer privacy: the switch saves and shows a toast', async () => {
@@ -62,6 +66,21 @@ describe('Account settings', { timeout: 20_000 }, () => {
       await screen.findByText('Your offers are now hidden from competitor companies.'),
     ).toBeInTheDocument();
     await waitFor(() => expect(privacy.getByRole('switch')).toBeChecked());
+    // the page re-reads the account after the save: the switch must not flip back (review fix)
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(privacy.getByRole('switch')).toBeChecked();
+  });
+
+  it('without mocks the mocked saves are not offered (they would fail): a note instead', async () => {
+    flags.useMocks = false;
+    onTestFinished(() => {
+      flags.useMocks = true;
+    });
+    renderCompany('/company/settings');
+    expect(await block('Offer submission status')).toBeTruthy();
+    expect(screen.getByText(/coming soon/)).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Offer privacy' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Change password' })).not.toBeInTheDocument();
   });
 
   it('offer submission status: read-only, from the real account (set with approve-company)', async () => {

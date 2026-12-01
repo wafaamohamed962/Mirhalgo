@@ -363,6 +363,49 @@ describe('inquiries', () => {
   });
 });
 
+describe('dashboard: questions on closed orders', () => {
+  it('a cancelled or completed order drops out of "inquiries awaiting reply"', async () => {
+    fake.rpcs.company_dashboard_stats = () => ({
+      kpis: { offersSubmitted: 0, offersAccepted: 0, offersRejected: 0, completedOrders: 0 },
+      counts: { requestsWithoutOffer: 0, offersUnderReview: 0, inquiriesAwaiting: 0 },
+    });
+    seedOffer(fake, { id: 'OF-000020', orderId: ORDER_ID, companyId: WINNER.id });
+    fake.tables.inquiries = [
+      {
+        id: 'IQ-000020',
+        offer_id: 'OF-000020',
+        order_id: ORDER_ID,
+        company_id: WINNER.id,
+        customer_id: 'x',
+        question: 'Still open?',
+        reply: null,
+        status: 'awaiting_reply',
+        asked_at: '2026-11-30T12:00:00Z',
+        replied_at: null,
+      },
+    ];
+    const open = await request(app).get('/api/company/dashboard').set(as(WINNER.id));
+    expect(open.body.data.awaitingInquiries).toHaveLength(1);
+    fake.tables.orders![0]!.status = 'cancelled';
+    const closed = await request(app).get('/api/company/dashboard').set(as(WINNER.id));
+    expect(closed.body.data.awaitingInquiries).toEqual([]);
+  });
+
+  it('the delivered audit line names the order, not the offer', async () => {
+    const log = vi.spyOn(console, 'log');
+    seedOffer(fake, {
+      id: 'OF-000021',
+      orderId: ORDER_ID,
+      companyId: WINNER.id,
+      status: 'accepted',
+    });
+    fake.rpcs.mark_delivered = () => 'delivered';
+    await request(app).post('/api/company/offers/OF-000021/delivered').set(as(WINNER.id));
+    const line = log.mock.calls.map(([l]) => String(l)).find((l) => l.includes('order_delivered'))!;
+    expect(JSON.parse(line)).toMatchObject({ event: 'order_delivered', reference: 'MG1001' });
+  });
+});
+
 describe('dashboard (spec §4)', () => {
   it('KPIs + badges from the stats function, the 4 blocks, own events only', async () => {
     fake.rpcs.company_dashboard_stats = (args) => {

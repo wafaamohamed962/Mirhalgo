@@ -87,6 +87,9 @@ async function withOrders(rows: OfferRow[]): Promise<CompanyOffer[]> {
   });
 }
 
+/** Cancelled / completed orders: their open questions no longer need a reply. */
+const CLOSED_ORDER_STATUSES = new Set(['cancelled', 'completed']);
+
 async function toInquiries(company: string, rows: InquiryRow[]): Promise<CompanyInquiry[]> {
   const orderIds = [...new Set(rows.map((r) => r.order_id))];
   const [orders, ours] = await Promise.all([
@@ -282,8 +285,9 @@ export async function listOffers(
 /** POST /api/company/offers/:id/delivered: the winner marks the shipment delivered. */
 export async function markDelivered(user: AuthUser, id: string, ip?: string) {
   await rpc('mark_delivered', { p_company: user.id, p_offer: id });
-  logEvent('order_delivered', ip, { userId: user.id, reference: id });
-  return offerById(user, id);
+  const offer = await offerById(user, id);
+  logEvent('order_delivered', ip, { userId: user.id, reference: offer.orderId });
+  return offer;
 }
 
 // ── inquiries ───────────────────────────────────────────────────────────────────────────
@@ -319,6 +323,15 @@ export async function replyInquiry(
   const [inquiry] = await toInquiries(user.id, [data]);
   if (!inquiry) throw notFound();
   return inquiry;
+}
+
+/** Open questions on orders that are still active, newest first (overview block). */
+async function awaitingInquiries(company: string, rows: InquiryRow[]) {
+  const orders = await orderInfo(rows.map((r) => r.order_id));
+  const active = rows.filter(
+    (r) => !CLOSED_ORDER_STATUSES.has(orders.get(r.order_id)?.status ?? ''),
+  );
+  return toInquiries(company, active.slice(0, OVERVIEW_LIMITS.inquiries));
 }
 
 // ── overview ────────────────────────────────────────────────────────────────────────────
@@ -368,7 +381,7 @@ export async function getDashboard(
         .eq('company_id', user.id)
         .eq('status', 'awaiting_reply')
         .order('asked_at', { ascending: false })
-        .limit(OVERVIEW_LIMITS.inquiries),
+        .limit(LIST_LIMIT),
     ),
     recentActivity(user),
     db.from('companies').select('offer_submission').eq('id', user.id).maybeSingle(),
@@ -386,7 +399,7 @@ export async function getDashboard(
       .slice(0, OVERVIEW_LIMITS.awaitingOffer)
       .map(toRequest),
     latestOffers: await withOrders(latest as OfferRow[]),
-    awaitingInquiries: await toInquiries(user.id, inquiries),
+    awaitingInquiries: await awaitingInquiries(user.id, inquiries),
     activity,
   };
 }

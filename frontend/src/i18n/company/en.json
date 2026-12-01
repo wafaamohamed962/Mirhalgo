@@ -315,7 +315,8 @@
       "newPassword": "New password",
       "confirmPassword": "Confirm the new password",
       "changePassword": "Change password",
-      "passwordChanged": "The password was changed."
+      "passwordChanged": "The password was changed.",
+      "comingSoon": "Editing the contact details, the privacy setting and the password here is coming soon."
     }
   }
 }

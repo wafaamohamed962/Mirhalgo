@@ -16,6 +16,8 @@ const state = {
   company: null as { country_code: string; commercial_register_number: string } | null,
   legalTaken: false,
   approveError: null as Error | null,
+  /** MW_005: client orders this company won (accepted offer → order reference). */
+  wonOrders: [] as string[],
 };
 
 const calls = {
@@ -36,11 +38,22 @@ vi.mock('../src/lib/supabase.js', () => ({
         data: table === 'company_applications' ? state.application : state.company,
         error: null,
       });
+      const list = () => ({
+        data:
+          table === 'offers'
+            ? state.wonOrders.map((reference) => ({ order_id: `id-${reference}` }))
+            : table === 'orders'
+              ? state.wonOrders.map((reference) => ({ reference }))
+              : [],
+        error: null,
+      });
       const builder = {
         select: () => builder,
         eq: () => builder,
+        in: () => builder,
         single: async () => result(),
         maybeSingle: async () => result(),
+        then: (resolve: (value: unknown) => unknown) => Promise.resolve(list()).then(resolve),
       };
       return builder;
     },
@@ -319,6 +332,18 @@ describe('runSeed', () => {
     state.profile = demoProfile({ role: 'customer' });
     expect(await failure(run(remove(['--remove', '--yes'])))).toMatch(/nothing changed/);
     expect(calls.deleteCompany).not.toHaveBeenCalled();
+  });
+
+  it("--remove refuses while client orders keep this company's accepted offer (MW_005)", async () => {
+    const remove = (argv: string[]) => parseSeedInput(argv, {}, 'development');
+    state.profile = demoProfile();
+    asDemoCompany();
+    state.wonOrders = ['MG1042'];
+    expect(await failure(run(remove(['--remove', '--yes'])))).toMatch(
+      /won client orders \(MG1042\).*Nothing removed/,
+    );
+    expect(calls.deleteCompany).not.toHaveBeenCalled();
+    state.wonOrders = [];
   });
 
   it('nothing it printed contains the password or the full email', () => {

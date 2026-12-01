@@ -174,6 +174,19 @@ describe('GET /api/orders/:reference', () => {
   });
 });
 
+describe('seen stamps', () => {
+  it('only the offers in the response: one submitted meanwhile stays new', async () => {
+    await request(app).get('/api/orders/MG1002').set(as('client'));
+    // an offer arriving after the read (not in that response)
+    seedOffer(fake, { id: 'OF-000013', orderId: ORDER_ID, companyId: WINNER.id });
+    expect(fake.tables.offers!.find((o) => o.id === 'OF-000013')!.client_seen_at).toBeNull();
+    const next = await request(app).get('/api/orders/MG1002').set(as('client'));
+    expect(next.body.data.offers.find((o: { id: string }) => o.id === 'OF-000013').isNew).toBe(
+      true,
+    );
+  });
+});
+
 describe('actions', () => {
   it('accept → the function with this customer; repeated errors are mapped', async () => {
     fake.rpcs.accept_offer = () => 'in_progress';

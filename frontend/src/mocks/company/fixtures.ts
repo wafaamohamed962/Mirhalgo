@@ -37,13 +37,6 @@ export const COMPANIES = [
 ] as const;
 const COMPETITORS = COMPANIES.slice(1).map((c) => c.id);
 
-/** Our own settings before any change (GET /company/me). */
-export const SELF_DEFAULTS = {
-  contactPhone: '+201000000001',
-  offerSubmission: 'allowed' as const,
-  hideOffers: false,
-};
-
 // ── clients (removed from every company response by toCompanyOrder) ─────────────────────
 
 const CLIENTS = [

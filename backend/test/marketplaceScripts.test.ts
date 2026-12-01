@@ -128,10 +128,15 @@ describe('approve-company', () => {
 describe('demo client seed', () => {
   const env = { DEMO_CUSTOMER_PASSWORD: PASSWORD };
 
-  it('needs a policy-compliant DEMO_CUSTOMER_PASSWORD to seed (not to remove); never prints it', () => {
-    expect(() => parseCustomerSeedInput(['--yes'], {})).toThrow(
-      /DEMO_CUSTOMER_PASSWORD is not set/,
-    );
+  it('without DEMO_CUSTOMER_PASSWORD the client is skipped (the companies still seed)', async () => {
+    const input = parseCustomerSeedInput(['--yes'], {});
+    expect(await runCustomerSeed(input)).toEqual([
+      'DEMO_CUSTOMER_PASSWORD is not set (backend/.env): the demo client was skipped.',
+    ]);
+    expect(users.create).not.toHaveBeenCalled();
+  });
+
+  it('a DEMO_CUSTOMER_PASSWORD must meet the policy (not to remove); never prints it', () => {
     expect(() => parseCustomerSeedInput(['--yes'], { DEMO_CUSTOMER_PASSWORD: 'abc' })).toThrow(
       /policy/,
     );

@@ -95,7 +95,7 @@ describe('company mock (competitors + settings saves only)', () => {
   });
 
   it('the real endpoints are NOT mocked (they reach the real API)', async () => {
-    for (const path of ['/me', '/dashboard', '/requests', '/offers', '/inquiries']) {
+    for (const path of ['/dashboard', '/requests', '/offers', '/inquiries']) {
       await expect(call('GET', path)).rejects.toThrow(); // unhandled → error in this test server
     }
   });
@@ -114,7 +114,7 @@ describe('company mock (competitors + settings saves only)', () => {
     expect((await call('GET', '/competitors/MG9999')).status).toBe(404);
   });
 
-  it('settings saves answer with the real account + the change', async () => {
+  it('settings saves are kept: GET /me = the real account + the saved changes', async () => {
     const contact = await call<CompanyAccount>('PATCH', '/settings/contact', {
       contactEmail: 'ops@example.com',
       contactPhone: '+201100000002',
@@ -125,8 +125,16 @@ describe('company mock (competitors + settings saves only)', () => {
       contactPhone: '+201100000002',
     });
     const privacy = await call<CompanyAccount>('PATCH', '/settings/privacy', { hideOffers: true });
-    expect(privacy.body.data).toEqual({ ...REAL_ACCOUNT, hideOffers: true });
-    expect(realMeCalls).toBe(2);
+    const saved = {
+      ...REAL_ACCOUNT,
+      contactEmail: 'ops@example.com',
+      contactPhone: '+201100000002',
+      hideOffers: true,
+    };
+    expect(privacy.body.data).toEqual(saved);
+    // the portal re-reads the account after a save: the changes stay (they used to flip back)
+    expect((await call<CompanyAccount>('GET', '/me')).body.data).toEqual(saved);
+    expect(realMeCalls).toBe(3);
     expect(
       (await call('PATCH', '/settings/contact', { contactEmail: 'bad', contactPhone: '1' })).status,
     ).toBe(400);

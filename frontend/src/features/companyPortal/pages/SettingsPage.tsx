@@ -11,6 +11,7 @@ import {
   type CompanyContactInput,
 } from '@mirhalgo/shared';
 import {
+  Alert,
   Button,
   Input,
   PasswordInput,
@@ -20,6 +21,7 @@ import {
   cardClasses,
 } from '../../../components/ui';
 import { errorKey } from '../../../lib/apiClient';
+import { flags } from '../../../lib/env';
 import { hasChanges, useZodForm } from '../../../lib/forms';
 import { useUnsavedChangesGuard } from '../../../lib/useUnsavedChangesGuard';
 import { companyApi } from '../../../services/api/company';
@@ -245,10 +247,17 @@ export default function SettingsPage() {
       <QueryState query={account}>
         {(data) => (
           <div className="flex flex-col gap-6">
-            <CompanyData account={data} />
-            <OfferPrivacy account={data} />
+            {/* the saves are mocked (out of scope): without mocks they would 404 */}
+            {flags.useMocks ? (
+              <>
+                <CompanyData account={data} />
+                <OfferPrivacy account={data} />
+              </>
+            ) : (
+              <Alert tone="info">{t('companyPortal.settings.comingSoon')}</Alert>
+            )}
             <SubmissionStatus account={data} />
-            <Password />
+            {flags.useMocks && <Password />}
           </div>
         )}
       </QueryState>

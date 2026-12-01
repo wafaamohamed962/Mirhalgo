@@ -102,11 +102,13 @@ export async function getOrderDetails(
   const winner = accepted ? await winnerCompany(accepted.company_id) : null;
   const numbers = partnerNumbers(offers);
 
-  if (offers.some((o) => o.client_seen_at === null)) {
+  // only the offers in this response: one submitted meanwhile stays new for the next read
+  const unseen = offers.filter((o) => o.client_seen_at === null).map((o) => o.id);
+  if (unseen.length) {
     const { error } = await db
       .from('offers')
       .update({ client_seen_at: new Date().toISOString() })
-      .eq('order_id', row.id)
+      .in('id', unseen)
       .is('client_seen_at', null);
     if (error) throw error;
   }
