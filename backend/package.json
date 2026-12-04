@@ -12,7 +12,13 @@
     "cleanup:companies": "node --env-file-if-exists=.env dist/scripts/cleanupCompanyRegistrations.js",
     "cleanup": "node --env-file-if-exists=.env dist/scripts/cleanup.js",
     "seed:demo-company": "node --env-file-if-exists=.env dist/scripts/seedDemoCompany.js",
-    "approve-company": "node --env-file-if-exists=.env dist/scripts/approveCompany.js"
+    "approve-company": "node --env-file-if-exists=.env dist/scripts/approveCompany.js",
+    "approve-change": "node --env-file-if-exists=.env dist/scripts/adminCli.js approve-change",
+    "approve-document": "node --env-file-if-exists=.env dist/scripts/adminCli.js approve-document",
+    "ticket-reply": "node --env-file-if-exists=.env dist/scripts/adminCli.js ticket-reply",
+    "record-payment": "node --env-file-if-exists=.env dist/scripts/adminCli.js record-payment",
+    "jobs": "node --env-file-if-exists=.env dist/scripts/jobs.js",
+    "seed:demo-history": "node --env-file-if-exists=.env dist/scripts/seedDemoHistory.js"
   },
   "dependencies": {
     "@mirhalgo/shared": "*",

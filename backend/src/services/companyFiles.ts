@@ -60,7 +60,7 @@ export function cleanOriginalName(raw: string, fallback: string): string {
   return name || fallback;
 }
 
-async function prepareFile(type: DocumentType, file: IncomingFile): Promise<PreparedFile> {
+export async function prepareFile(type: DocumentType, file: IncomingFile): Promise<PreparedFile> {
   const detected = detectMime(file.buffer.subarray(0, 16));
   const error = checkFile({ size: file.size, mime: detected }, type);
   if (error) throw error === FILE_RULES[type].sizeError ? tooLarge() : typeNotAllowed();

@@ -28,6 +28,8 @@ export function createFakeDb() {
     let orderBy: Array<{ column: string; ascending: boolean }> = [];
     let max = Infinity;
     let patch: Row | null = null;
+    let inserted: Row[] | null = null;
+    let removing = false;
     let head = false;
     let counting = false;
 
@@ -42,6 +44,13 @@ export function createFakeDb() {
         return 0;
       });
     const run = () => {
+      if (inserted) return { data: inserted.map((r) => ({ ...r })), error: null };
+      if (removing) {
+        const keep = (tables[table] ??= []).filter((row) => !filters.every((f) => f(row)));
+        const gone = tables[table]!.length - keep.length;
+        tables[table] = keep;
+        return { data: null, error: null, count: gone };
+      }
       if (patch) {
         const rows = matching();
         rows.forEach((row) => Object.assign(row, patch));
@@ -64,6 +73,37 @@ export function createFakeDb() {
         return builder;
       },
       update: (values: Row) => ((patch = values), builder),
+      // MW_006: insert / upsert (by the given conflict columns, default "id") / delete
+      insert: (values: Row | Row[]) => {
+        const list = (Array.isArray(values) ? values : [values]).map((v) => ({
+          id: v.id ?? `${table}-${(tables[table] ??= []).length + 1}`,
+          ...v,
+        }));
+        (tables[table] ??= []).push(...list);
+        inserted = list;
+        return builder;
+      },
+      upsert: (values: Row | Row[], options?: { onConflict?: string }) => {
+        const keys = (options?.onConflict ?? 'id').split(',');
+        const list = Array.isArray(values) ? values : [values];
+        for (const v of list) {
+          const found = (tables[table] ??= []).find((row) => keys.every((k) => row[k] === v[k]));
+          if (found) Object.assign(found, v);
+          else tables[table]!.push({ ...v });
+        }
+        inserted = list;
+        return builder;
+      },
+      delete: () => ((removing = true), builder),
+      neq: (column: string, value: unknown) => (filters.push((r) => r[column] !== value), builder),
+      lt: (column: string, value: unknown) => (
+        filters.push((r) => String(r[column]) < String(value)),
+        builder
+      ),
+      gt: (column: string, value: unknown) => (
+        filters.push((r) => String(r[column]) > String(value)),
+        builder
+      ),
       eq: (column: string, value: unknown) => (filters.push((r) => r[column] === value), builder),
       in: (column: string, values: unknown[]) => (
         filters.push((r) => values.includes(r[column])),
@@ -96,7 +136,7 @@ export function createFakeDb() {
   function rpc(name: string, args: Row) {
     calls.push({ name, args });
     const exec = async () => {
-      const handler = rpcs[name];
+      const handler = rpcs[name] ?? builtins[name];
       if (!handler) return { data: null, error: { message: `no fake for ${name}` } };
       try {
         return { data: await handler(args), error: null };
@@ -116,10 +156,51 @@ export function createFakeDb() {
     };
   }
 
+  /**
+   * MW_006 defaults: the membership read every company endpoint makes. A company user without
+   * a company_members row is the owner of its own company (like the migration's backfill).
+   */
+  const builtins: Record<string, RpcHandler> = {
+    member_context: ({ p_user }) => {
+      const member = (tables.company_members ?? []).find((m) => m.user_id === p_user);
+      const companyId = member?.company_id ?? p_user;
+      const company = (tables.companies ?? []).find((c) => c.id === companyId);
+      if (!company) return [];
+      const app = (tables.company_applications ?? []).find((a) => a.company_id === companyId);
+      return [
+        {
+          company_id: companyId,
+          role: member?.role ?? 'owner',
+          member_status: member?.status ?? 'active',
+          company_status: app?.status ?? null,
+          deactivated: Boolean(company.deactivated_at),
+          offer_submission: company.offer_submission ?? 'allowed',
+          suspension_reason: company.suspension_reason ?? null,
+        },
+      ];
+    },
+  };
+
   const db = {
     from,
     rpc,
     auth: {
+      // MW_006: the Admin API calls the services make (invitations, members)
+      admin: {
+        createUser: async (attrs: { email: string }) => {
+          const id = `00000000-0000-4000-8000-${String(Object.keys(users).length + 100).padStart(12, '0')}`;
+          calls.push({ name: 'auth.createUser', args: attrs as unknown as Row });
+          return { data: { user: { id, email: attrs.email } }, error: null };
+        },
+        updateUserById: async (id: string, attrs: Row) => {
+          calls.push({ name: 'auth.updateUserById', args: { id, ...attrs } });
+          return { data: { user: { id } }, error: null };
+        },
+        deleteUser: async (id: string) => {
+          calls.push({ name: 'auth.deleteUser', args: { id } });
+          return { data: null, error: null };
+        },
+      },
       getUser: async (token: string) => {
         const user = users[token];
         return user

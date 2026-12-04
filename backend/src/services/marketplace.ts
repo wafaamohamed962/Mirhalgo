@@ -1,5 +1,7 @@
 import type {
   ErrorCode,
+  ForeignCurrency,
+  OfferTerms,
   OfferTotal,
   OfferValues,
   OrderStatus,
@@ -29,6 +31,24 @@ const RPC_ERRORS: Partial<Record<ErrorCode, number>> = {
   ORDER_NOT_DELIVERED: 409,
   INQUIRY_ALREADY_REPLIED: 409,
   INQUIRY_NOT_ALLOWED: 409,
+  // MW_006
+  VALIDATION_ERROR: 400,
+  FORBIDDEN: 403,
+  OFFER_EXPIRED: 409,
+  OFFER_NOT_WITHDRAWABLE: 409,
+  MEMBER_LIMIT_REACHED: 409,
+  INVITATION_INVALID: 410,
+  OWNER_REQUIRED: 409,
+  MEMBER_NOT_ACTIVE: 409,
+  MILESTONE_NOT_FORWARD: 409,
+  SHIPMENT_NOT_ACTIVE: 409,
+  REVIEW_NOT_ALLOWED: 409,
+  REVIEW_ALREADY_EXISTS: 409,
+  REVIEW_EDIT_CLOSED: 409,
+  REPLY_ALREADY_EXISTS: 409,
+  REPLY_EDIT_CLOSED: 409,
+  ACTIVITY_REQUIRED: 400,
+  ACTIVE_SHIPMENTS_EXIST: 409,
 };
 
 export const notFound = () => new HttpError(404, 'NOT_FOUND', 'Not found');
@@ -64,30 +84,66 @@ export async function rowsOf<T>(
 
 // ── offers ──────────────────────────────────────────────────────────────────────────────
 
-const amount = (value: number | string | null) => (value == null ? undefined : Number(value));
+/** Stored minor units (bigint columns) → a JS integer. */
+const minor = (value: number | string | null | undefined) =>
+  value == null ? undefined : Number(value);
 
-/** The stored totals → the shared `OfferTotal` (foreign and/or EGP). */
-export function offerTotal(
-  row: Pick<OfferRow, 'foreign_amount' | 'foreign_currency' | 'egp_amount'>,
+/** Totals in minor units (offer columns, agreed order totals, SQL reads) → `OfferTotal`. */
+export function totalOf(
+  foreignMinor: number | string | null | undefined,
+  foreignCurrency: ForeignCurrency | null | undefined,
+  egpMinor: number | string | null | undefined,
 ): OfferTotal {
-  const foreign = amount(row.foreign_amount);
-  const egp = amount(row.egp_amount);
+  const foreign = minor(foreignMinor);
+  const egp = minor(egpMinor);
   return {
     ...(foreign !== undefined &&
-      row.foreign_currency && { foreign: { amount: foreign, currency: row.foreign_currency } }),
-    ...(egp !== undefined && { egp }),
+      foreignCurrency && {
+        foreign: { amountMinor: foreign, currency: foreignCurrency },
+      }),
+    ...(egp !== undefined && { egpMinor: egp }),
   };
 }
 
-/** A validated offer → the function arguments (totals as columns, details as JSON). */
+/** The stored totals of an offer → the shared `OfferTotal` (foreign and/or EGP). */
+export const offerTotal = (
+  row: Pick<OfferRow, 'foreign_amount_minor' | 'foreign_currency' | 'egp_amount_minor'>,
+): OfferTotal => totalOf(row.foreign_amount_minor, row.foreign_currency, row.egp_amount_minor);
+
+/** A validated offer → the function arguments (totals as columns, details / terms as JSON). */
 export function offerArgs(offer: OfferValues) {
   const total: OfferTotal = offer.total;
   return {
     p_details: offer.details as Record<string, unknown>,
-    p_foreign_amount: total.foreign?.amount ?? null,
+    p_foreign_minor: total.foreign?.amountMinor ?? null,
     p_foreign_currency: total.foreign?.currency ?? null,
-    p_egp_amount: total.egp ?? null,
+    p_egp_minor: total.egpMinor ?? null,
+    p_valid_until: offer.validUntil,
+    p_terms: offer.terms as Record<string, unknown>,
   };
+}
+
+/** Stored terms (JSON) → the shared shape (empty lists when missing). */
+export function termsOf(raw: Record<string, unknown> | null | undefined): OfferTerms {
+  const value = (raw ?? {}) as Partial<OfferTerms>;
+  return {
+    included: value.included ?? [],
+    excluded: value.excluded ?? [],
+    ...(value.inclusionsNote && { inclusionsNote: value.inclusionsNote }),
+    ...(value.notes && { notes: value.notes }),
+  };
+}
+
+/** Member id → "First Last", for "by" labels (activity, offers, replies, updates). */
+export async function memberNames(ids: Array<string | null | undefined>) {
+  const unique = [...new Set(ids.filter((id): id is string => Boolean(id)))];
+  if (!unique.length) return new Map<string, string>();
+  const rows = await rowsOf(
+    db.from('profiles').select('id, first_name, last_name').in('id', unique),
+  );
+  return new Map(
+    rows.map((row) => [row.id, [row.first_name, row.last_name].filter(Boolean).join(' ')]),
+  );
 }
 
 /** Order id → reference / status / category, for lists that show offers or events. */

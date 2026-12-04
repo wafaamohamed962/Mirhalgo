@@ -4,6 +4,7 @@ import {
   cancelOrderSchema,
   clientOrderListQuerySchema,
   orderDraftSchema,
+  orderReviewSchema,
   orderSchema,
   rejectOfferSchema,
   type ClientOrderListQuery,
@@ -17,6 +18,7 @@ import {
   acceptOffer,
   askQuestion,
   cancelOrder,
+  clientFileUrl,
   confirmReceipt,
   getOrderDetails,
   listOrders,
@@ -24,6 +26,7 @@ import {
 } from '../services/clientOrders.js';
 import { discardDraft, getDraft, parseService, saveDraft } from '../services/orderDrafts.js';
 import { submitOrder } from '../services/orders.js';
+import { submitReview, updateReview } from '../services/reviews.js';
 
 /** /api/orders/* (MW_003 B3 drafts, B4 submit + read). Customers only. */
 export const ordersRouter = Router();
@@ -128,4 +131,26 @@ ordersRouter.post(
   '/:reference/confirm-receipt',
   requireCustomer,
   respond((req) => confirmReceipt(authUser(req), ref(req), req.ip)),
+);
+
+// ── MW_006: the review (spec §6.1) and the files the client may open (§2.4, §4.3) ─────────
+
+ordersRouter.post(
+  '/:reference/review',
+  requireCustomer,
+  validateBody(orderReviewSchema),
+  respond((req) => submitReview(authUser(req), ref(req), req.body), 201),
+);
+
+ordersRouter.patch(
+  '/:reference/review',
+  requireCustomer,
+  validateBody(orderReviewSchema),
+  respond((req) => updateReview(authUser(req), ref(req), req.body)),
+);
+
+ordersRouter.get(
+  '/:reference/files/:fileId',
+  requireCustomer,
+  respond((req) => clientFileUrl(authUser(req), ref(req), String(req.params.fileId ?? ''))),
 );

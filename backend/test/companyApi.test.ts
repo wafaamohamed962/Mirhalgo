@@ -1,5 +1,6 @@
 import request from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { cairoDatePlus } from '@mirhalgo/shared';
 import { RpcFailure, createFakeDb } from './fakeDb.js';
 import {
   CLIENT_SECRETS,
@@ -22,6 +23,8 @@ const app = createApp();
 
 const ORDER_ID = '99999999-0000-4000-8000-000000000001';
 const as = (token: string) => ({ Authorization: `Bearer ${token}` });
+/** MW_006 §2.2: every offer has a validity date. */
+const VALID = cairoDatePlus(7);
 
 /** company_requests(): the SQL function, over the fake tables. */
 function companyRequests({ p_company, p_reference }: Record<string, unknown>) {
@@ -46,6 +49,7 @@ function companyRequests({ p_company, p_reference }: Record<string, unknown>) {
         our_offers_count: offers.filter((f) => f.company_id === p_company).length,
         first_viewed_at: m.first_viewed_at ?? null,
         accepted_offer_company: accepted?.company_id ?? null,
+        hidden: false,
       },
     ];
   });
@@ -68,6 +72,21 @@ beforeEach(() => {
     { order_id: ORDER_ID, company_id: RIVAL.id, first_viewed_at: null },
   ];
   fake.rpcs.company_requests = companyRequests;
+  // MW_006 §2.1: the paginated list (filters are covered by the SQL checks)
+  fake.rpcs.company_request_page = (args) => {
+    const items = companyRequests(args).map((r) => ({
+      id: r.reference,
+      category: r.category,
+      service: r.service,
+      createdAt: r.submitted_at,
+      status: r.status,
+      offersCount: r.offers_count,
+      ourOffersCount: r.our_offers_count,
+      isNew: r.first_viewed_at === null,
+      hidden: false,
+    }));
+    return { items, total: items.length, hiddenCount: 0 };
+  };
 });
 
 describe('access', () => {
@@ -87,7 +106,7 @@ describe('access', () => {
     const offer = await request(app)
       .post('/api/company/requests/MG1001/offers')
       .set(as(OUTSIDER.id))
-      .send({ template: 'air', details: {}, total: { egp: 100 } });
+      .send({ template: 'air', details: {}, total: { egp: 100 }, validUntil: VALID });
     expect(offer.status).toBe(404);
   });
 });
@@ -96,7 +115,7 @@ describe('requests + privacy (spec §5)', () => {
   it('lists matched open orders with "New" and counts', async () => {
     const res = await request(app).get('/api/company/requests').set(as(WINNER.id));
     expect(res.status).toBe(200);
-    expect(res.body.data).toEqual([
+    expect(res.body.data.items).toEqual([
       expect.objectContaining({ id: 'MG1001', category: 'air', isNew: true, offersCount: 0 }),
     ]);
   });
@@ -159,19 +178,19 @@ describe('offers', () => {
         id: 'OF-000009',
         orderId: ORDER_ID,
         companyId: String(args.p_company),
-        egp: Number(args.p_egp_amount),
+        egp: Number(args.p_egp_minor) / 100,
       });
       return 'OF-000009';
     };
     const bad = await request(app)
       .post('/api/company/requests/MG1001/offers')
       .set(as(WINNER.id))
-      .send({ template: 'air', details: {}, total: {} });
+      .send({ template: 'air', details: {}, total: {}, validUntil: VALID });
     expect(bad.status).toBe(400);
     const wrongTemplate = await request(app)
       .post('/api/company/requests/MG1001/offers')
       .set(as(WINNER.id))
-      .send({ template: 'sea', details: {}, total: { egp: 100 } });
+      .send({ template: 'sea', details: {}, total: { egp: 100 }, validUntil: VALID });
     expect(wrongTemplate.status).toBe(400);
 
     const ok = await request(app)
@@ -181,15 +200,18 @@ describe('offers', () => {
         template: 'air',
         details: {},
         total: { foreign: { amount: '1000', currency: 'USD' }, egp: '٣٨٠٠٠' },
+        validUntil: VALID,
       });
     expect(ok.status).toBe(201);
     expect(fake.calls.find((c) => c.name === 'submit_offer')!.args).toMatchObject({
       p_company: WINNER.id,
       p_reference: 'MG1001',
       p_template: 'air',
-      p_foreign_amount: 1000,
+      p_member: WINNER.id,
+      p_foreign_minor: 100_000,
       p_foreign_currency: 'USD',
-      p_egp_amount: 38000,
+      p_egp_minor: 3_800_000,
+      p_valid_until: VALID,
     });
     expect(ok.body.data).toMatchObject({
       id: 'OF-000009',
@@ -206,7 +228,7 @@ describe('offers', () => {
     const suspended = await request(app)
       .post('/api/company/requests/MG1001/offers')
       .set(as(WINNER.id))
-      .send({ template: 'air', details: {}, total: { egp: 100 } });
+      .send({ template: 'air', details: {}, total: { egp: 100 }, validUntil: VALID });
     expect(suspended.status).toBe(403);
     expect(suspended.body.error.code).toBe('OFFER_SUBMISSION_SUSPENDED');
 
@@ -222,7 +244,7 @@ describe('offers', () => {
     const edit = await request(app)
       .patch('/api/company/offers/OF-000003')
       .set(as(WINNER.id))
-      .send({ template: 'air', details: {}, total: { egp: 100 } });
+      .send({ template: 'air', details: {}, total: { egp: 100 }, validUntil: VALID });
     expect(edit.status).toBe(409);
     expect(edit.body.error.code).toBe('ORDER_NOT_OPEN');
   });
@@ -233,7 +255,7 @@ describe('offers', () => {
     const res = await request(app)
       .patch('/api/company/offers/OF-000004')
       .set(as(WINNER.id))
-      .send({ template: 'air', details: {}, total: { egp: 100 } });
+      .send({ template: 'air', details: {}, total: { egp: 100 }, validUntil: VALID });
     expect(res.status).toBe(404);
     expect(fake.rpcs.update_offer).not.toHaveBeenCalled();
   });
@@ -279,6 +301,7 @@ describe('offers', () => {
     expect(res.status).toBe(200);
     expect(fake.calls.find((c) => c.name === 'mark_delivered')!.args).toEqual({
       p_company: WINNER.id,
+      p_member: WINNER.id,
       p_offer: 'OF-000007',
     });
   });
@@ -322,7 +345,7 @@ describe('inquiries', () => {
         id: 'IQ-000001',
         orderId: 'MG1001',
         offerId: 'OF-000008',
-        ours: [{ id: 'OF-000008', status: 'submitted', total: { egp: 5000 } }],
+        ours: [{ id: 'OF-000008', status: 'submitted', total: { egpMinor: 500_000 } }],
       }),
     ]);
   });
@@ -351,6 +374,8 @@ describe('inquiries', () => {
     expect(ok.body.data.reply).toEqual({
       text: 'Yes, it is included.',
       sentAt: '2026-11-30T13:00:00Z',
+      by: null,
+      attachment: null,
     });
     fake.rpcs.reply_inquiry = () => {
       throw new RpcFailure('INQUIRY_ALREADY_REPLIED');
@@ -363,11 +388,29 @@ describe('inquiries', () => {
   });
 });
 
+const EXTRAS = {
+  activeShipments: 0,
+  averageRating: null,
+  reviewsCount: 0,
+  documentsExpiringSoon: 0,
+  banners: { offersSuspended: null, documentExpired: false, pendingServiceChange: false },
+};
+
 describe('dashboard: questions on closed orders', () => {
   it('a cancelled or completed order drops out of "inquiries awaiting reply"', async () => {
-    fake.rpcs.company_dashboard_stats = () => ({
+    fake.rpcs.company_dashboard = () => ({
       kpis: { offersSubmitted: 0, offersAccepted: 0, offersRejected: 0, completedOrders: 0 },
-      counts: { requestsWithoutOffer: 0, offersUnderReview: 0, inquiriesAwaiting: 0 },
+      counts: {
+        requestsWithoutOffer: 0,
+        offersUnderReview: 0,
+        inquiriesAwaiting: 0,
+        shipmentsNeedingUpdate: 0,
+        newReviews: 0,
+        settingsAlerts: 0,
+        repliedTickets: 0,
+        unreadNotifications: 0,
+      },
+      extras: EXTRAS,
     });
     seedOffer(fake, { id: 'OF-000020', orderId: ORDER_ID, companyId: WINNER.id });
     fake.tables.inquiries = [
@@ -408,11 +451,12 @@ describe('dashboard: questions on closed orders', () => {
 
 describe('dashboard (spec §4)', () => {
   it('KPIs + badges from the stats function, the 4 blocks, own events only', async () => {
-    fake.rpcs.company_dashboard_stats = (args) => {
-      expect(args).toEqual({ p_company: WINNER.id, p_range: '30d' });
+    fake.rpcs.company_dashboard = (args) => {
+      expect(args).toEqual({ p_company: WINNER.id, p_member: WINNER.id, p_range: '30d' });
       return {
         kpis: { offersSubmitted: 3, offersAccepted: 1, offersRejected: 1, completedOrders: 0 },
         counts: { requestsWithoutOffer: 1, offersUnderReview: 1, inquiriesAwaiting: 0 },
+        extras: EXTRAS,
       };
     };
     fake.tables.activity_events = [
@@ -481,7 +525,7 @@ describe('rate limits (spec §8)', () => {
         await request(app)
           .post('/api/company/requests/MG1001/offers')
           .set(as(RIVAL.id))
-          .send({ template: 'air', details: {}, total: { egp: 100 } })
+          .send({ template: 'air', details: {}, total: { egp: 100 }, validUntil: VALID })
       ).status;
     }
     expect(last).toBe(429);

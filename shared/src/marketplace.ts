@@ -1,7 +1,10 @@
 import type { OrderRecord } from './orders.js';
 import type { OfferTemplate, ServiceCategory } from './companyPortal.js';
-import type { OfferDetails, OfferTotal } from './schemas/companyPortal.js';
+import type { OfferDetails, OfferTerms, OfferTotal } from './schemas/companyPortal.js';
 import type { OrderStatus, ServiceType } from './portal.js';
+import type { ClientShipment } from './shipments.js';
+import type { ClientReview } from './reviews.js';
+import type { PaymentStatus } from './payments.js';
 
 /*
  * MW_005: the client ↔ company marketplace. Order and offer lifecycles, the rules both sides
@@ -28,6 +31,9 @@ export const OFFER_STATUSES = [
   'rejected',
   'not_selected',
   'order_cancelled',
+  // MW_006 §2.3: withdrawn by the company / validity date passed before the client decided
+  'withdrawn',
+  'expired',
 ] as const;
 export type OfferStatus = (typeof OFFER_STATUSES)[number];
 
@@ -41,6 +47,12 @@ export const MARKETPLACE_RULES = {
   /** The request balance after a completed order (existing rule, spec §1 decision 7). */
   balanceResetTo: 5,
 } as const;
+
+/** MW_006 §2.2: offer validity ("Valid until"), in days from today (Cairo). */
+export const OFFER_VALIDITY = { defaultDays: 7, minDays: 0, maxDays: 60 } as const;
+
+/** Offers that may still be accepted / rejected by the client. */
+export const isOfferOpen = (status: OfferStatus) => status === 'submitted';
 
 // ── activity events (spec §4.5, §7.4) ─────────────────────────────────────────────────────
 
@@ -57,6 +69,15 @@ export const COMPANY_EVENT_TYPES = [
   'inquiry_replied',
   'order_delivered',
   'order_completed',
+  // MW_006
+  'offer_withdrawn',
+  'offer_expired',
+  'shipment_updated',
+  'review_received',
+  'review_replied',
+  'privacy_changed',
+  'member_joined',
+  'member_deactivated',
 ] as const;
 export type CompanyEventType = (typeof COMPANY_EVENT_TYPES)[number];
 
@@ -67,6 +88,10 @@ export const CLIENT_EVENT_TYPES = [
   'inquiry_replied',
   'order_delivered',
   'order_completed',
+  // MW_006
+  'offer_withdrawn',
+  'shipment_updated',
+  'review_replied',
 ] as const;
 export type ClientEventType = (typeof CLIENT_EVENT_TYPES)[number];
 
@@ -124,7 +149,8 @@ export type ClientInquiry = {
   id: string;
   question: string;
   askedAt: string;
-  reply: { text: string; sentAt: string } | null;
+  /** MW_006 §2.4: the reply may carry one file (download: /api/orders/:ref/files/:id). */
+  reply: { text: string; sentAt: string; attachment: { id: string; name: string } | null } | null;
 };
 
 /** An offer as the client sees it: anonymous ("MirhalGo Partner #NNN") until accepted. */
@@ -140,6 +166,12 @@ export type ClientOffer = {
   /** Set when the company edited the offer after sending it ("Updated" tag). */
   updatedAt: string | null;
   rejectionReason: string | null;
+  /** MW_006: the last day the client can accept it (Cairo date, YYYY-MM-DD). */
+  validUntil: string | null;
+  /** MW_006: what the price includes / excludes and the company's terms. */
+  terms: OfferTerms;
+  /** MW_006: set when the company withdrew it ("Withdrawn by the company"). */
+  withdrawalReason: string | null;
   /** The winning company's identity; null for every other offer. */
   company: WinnerCompany | null;
   inquiries: ClientInquiry[];
@@ -162,6 +194,15 @@ export type ClientOrderDetails = OrderRecord & {
   completionMode: CompletionMode | null;
   cancelledAt: string | null;
   cancelReason: string | null;
+  /** MW_006 §12.1: the agreed total, copied from the accepted offer at acceptance. */
+  agreedTotal: OfferTotal | null;
+  paymentStatus: PaymentStatus;
+  /** MW_006 §4.3: the winner's milestones and shared files; null before acceptance. */
+  shipment: ClientShipment | null;
+  /** MW_006 §6.1: the client's rating of the winner. */
+  review: ClientReview | null;
+  /** Completed, not rated yet: the review prompt. */
+  canReview: boolean;
 };
 
 /** POST accept / reject / cancel / confirm-receipt: the order's new state. */

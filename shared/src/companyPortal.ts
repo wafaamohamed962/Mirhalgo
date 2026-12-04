@@ -3,6 +3,8 @@ import type { CompanyActivity, InternationalScope } from './company.js';
 import type { ChinaOrder, DomesticOrder, InternationalOrder, Order } from './schemas/orders.js';
 import type { OfferDetails, OfferTotal } from './schemas/companyPortal.js';
 import type { CompanyEventType, OfferStatus } from './marketplace.js';
+import type { OfferTerms } from './schemas/companyPortal.js';
+import type { CurrentMember } from './team.js';
 import type { OrderStatus } from './portal.js';
 
 /*
@@ -58,7 +60,8 @@ export const TOTAL_KIND: Record<OfferTemplate, 'dual' | 'egp'> = {
   air: 'dual',
   china: 'egp',
 };
-export const FOREIGN_CURRENCIES = ['USD', 'EUR'] as const;
+/** MW_006 §2.2: the ISO codes a "dual" total may use besides EGP. */
+export const FOREIGN_CURRENCIES = ['USD', 'EUR', 'SAR', 'AED'] as const;
 export type ForeignCurrency = (typeof FOREIGN_CURRENCIES)[number];
 
 // ── statuses and ids ─────────────────────────────────────────────────────────────────
@@ -90,6 +93,8 @@ export const COMPANY_OFFER_FILTERS = [
   'not_selected',
   'completed',
   'order_cancelled',
+  'withdrawn',
+  'expired',
 ] as const;
 export type CompanyOfferFilter = (typeof COMPANY_OFFER_FILTERS)[number];
 
@@ -214,8 +219,16 @@ export type CompanyAccount = {
   internationalScope: InternationalScope | null;
   accountStatus: CompanyStatus;
   offerSubmission: OfferSubmissionStatus;
+  /** MW_006 §8.9: why offers are suspended (null while allowed). */
+  suspensionReason: SuspensionReason | null;
   hideOffers: boolean;
+  /** MW_006 §3: the logged-in member and what the role may do. */
+  member: CurrentMember;
 };
+
+/** MW_006 §8.3 / §8.9 */
+export const SUSPENSION_REASONS = ['document_expired', 'administration'] as const;
+export type SuspensionReason = (typeof SUSPENSION_REASONS)[number];
 
 /** A matched request in a list (available requests, the overview). */
 export type CompanyRequest = {
@@ -229,6 +242,24 @@ export type CompanyRequest = {
   ourOffersCount: number;
   /** Not opened by this company yet ("New"). */
   isNew: boolean;
+  /** MW_006 §2.1: "Not interested" (hidden from the list, restorable). */
+  hidden: boolean;
+};
+
+/** MW_006 §2.1 */
+export const REQUESTS_PAGE_SIZE = 20;
+export const REQUEST_SORTS = ['newest', 'oldest'] as const;
+export type RequestSort = (typeof REQUEST_SORTS)[number];
+export const REQUEST_SERVICES = ['international', 'domestic', 'china'] as const;
+export const REQUEST_MODES = ['sea', 'air', 'land'] as const;
+
+/** GET /api/company/requests */
+export type CompanyRequestPage = {
+  items: CompanyRequest[];
+  total: number;
+  page: number;
+  pageSize: number;
+  hiddenCount: number;
 };
 
 /** GET /api/company/requests/:id */
@@ -255,6 +286,14 @@ export type CompanyOffer = {
   decidedAt: string | null;
   /** Rejected offers only (the client's optional reason). */
   rejectionReason: string | null;
+  /** MW_006 §2.2 */
+  validUntil: string | null;
+  terms: OfferTerms;
+  /** The member who sent / last edited it. */
+  submittedBy: string | null;
+  withdrawalReason: string | null;
+  /** The order is still open: "Duplicate as new offer" is allowed. */
+  orderOpen: boolean;
 };
 
 /** Another company's offer (mocked competitors page): a label number only. */
@@ -294,8 +333,13 @@ export type CompanyInquiry = {
   status: InquiryStatus;
   question: string;
   createdAt: string;
-  /** Read-only once sent. */
-  reply: { text: string; sentAt: string } | null;
+  /** Read-only once sent. MW_006 §2.4: one optional file; the member who replied. */
+  reply: {
+    text: string;
+    sentAt: string;
+    by: string | null;
+    attachment: { name: string } | null;
+  } | null;
   /** Our offers on that order. */
   ours: Array<Pick<CompanyOffer, 'id' | 'status' | 'total'>>;
 };
@@ -307,6 +351,8 @@ export type ActivityEntry = {
   orderId?: string;
   offerId?: string;
   inquiryId?: string;
+  /** MW_006 §3.3: the member who did it (company actions). */
+  actorName?: string;
 };
 
 /** Calculated on the server for the chosen period (spec §4.1). */
@@ -322,6 +368,26 @@ export type CompanyCounts = {
   requestsWithoutOffer: number;
   offersUnderReview: number;
   inquiriesAwaiting: number;
+  /** MW_006 §1: shipments without an update for 3 days or more. */
+  shipmentsNeedingUpdate: number;
+  newReviews: number;
+  /** Settings alerts (expiring / expired documents, pending service changes). */
+  settingsAlerts: number;
+  repliedTickets: number;
+  unreadNotifications: number;
+};
+
+/** MW_006 §11: the second card row and the banners. */
+export type CompanyOverviewExtras = {
+  activeShipments: number;
+  averageRating: number | null;
+  reviewsCount: number;
+  documentsExpiringSoon: number;
+  banners: {
+    offersSuspended: SuspensionReason | null;
+    documentExpired: boolean;
+    pendingServiceChange: boolean;
+  };
 };
 
 /** GET /api/company/dashboard?range= (spec §4). Lists are already limited (OVERVIEW_LIMITS). */
@@ -334,4 +400,5 @@ export type CompanyDashboard = {
   latestOffers: CompanyOffer[];
   awaitingInquiries: CompanyInquiry[];
   activity: ActivityEntry[];
+  extras: CompanyOverviewExtras;
 };

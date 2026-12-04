@@ -93,3 +93,19 @@ export const orderSubmitLimit = perUser('order-submit', HOUR, 10);
 export const offerWriteLimit = perUser('offer-write', HOUR, 30);
 export const inquiryReplyLimit = perUser('inquiry-reply', HOUR, 60);
 export const inquiryAskLimit = perUser('inquiry-ask', HOUR, 20);
+
+// MW_006 spec §14
+const DAY = 24 * HOUR;
+/** Per company (after requireCompanyMember): the whole team shares the budget. */
+const perCompany = (name: string, windowMs: number, limit: number) =>
+  limiter({ name, windowMs, limit, key: (req) => req.companyActor?.companyId ?? null });
+export const invitationLimit = perCompany('invitation', DAY, 10);
+export const ticketCreateLimit = perCompany('ticket-create', DAY, 10);
+export const emailChangeLimit = perUser('email-change', HOUR, 3);
+export const reportExportLimit = perUser('report-export', HOUR, 20);
+/** Public invitation pages: per IP (the token is the secret). */
+export const invitationAcceptLimit = limiter({
+  name: 'invitation-accept',
+  windowMs: HOUR,
+  limit: 20,
+});

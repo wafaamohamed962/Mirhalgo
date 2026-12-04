@@ -35,6 +35,13 @@ export type AuditEvent =
   | 'order_delivered'
   | 'order_completed'
   | 'orders_auto_completed'
+  // MW_006
+  | 'member_joined'
+  | 'email_change_requested'
+  | 'email_changed'
+  | 'password_changed'
+  | 'support_email_failed'
+  | 'job_run'
   | 'contact_message'
   | 'contact_spam';
 

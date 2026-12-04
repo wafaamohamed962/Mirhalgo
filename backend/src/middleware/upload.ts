@@ -78,3 +78,24 @@ export const parseApplicationField: RequestHandler = (req, _res, next) => {
     next(new HttpError(400, 'INVALID_JSON', 'Invalid JSON'));
   }
 };
+
+/**
+ * MW_006: one optional `file` (PDF / image, checked by content in services/portalFiles) + a
+ * few short text fields (shipment updates, documents, inquiry replies, support tickets).
+ */
+export function singleFileUpload(maxBytes: number, maxFields = 6): RequestHandler {
+  const parser = multer({
+    storage: multer.memoryStorage(),
+    limits: {
+      fileSize: maxBytes,
+      files: 1,
+      fields: maxFields,
+      fieldSize: 4 * 1024,
+      parts: maxFields + 1,
+      headerPairs: 100,
+    },
+  }).single('file');
+  return (req, res, next) => {
+    parser(req, res, (error?: unknown) => next(error ? toHttpError(error) : undefined));
+  };
+}

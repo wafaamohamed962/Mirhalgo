@@ -46,6 +46,9 @@ vi.mock('../src/services/companies.js', () => ({
   companyStatusFor: calls.companyStatus,
 }));
 vi.mock('../src/services/balance.js', () => ({ grantInitialBalance: calls.grant }));
+// MW_006: membership check + login history (covered in mw006 tests)
+vi.mock('../src/middleware/requireMember.js', () => ({ loadMemberContext: async () => null }));
+vi.mock('../src/services/account.js', () => ({ recordLogin: async () => undefined }));
 vi.mock('../src/services/mail/index.js', () => ({
   assertMailConfigured: () => {},
   mail: { accountExists: vi.fn(), phoneTaken: vi.fn() },

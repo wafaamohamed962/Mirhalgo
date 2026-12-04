@@ -4,6 +4,8 @@ import {
   SERVICE_CATEGORIES,
   TEMPLATE_OF,
   TOTAL_KIND,
+  cairoDatePlus,
+  cairoToday,
   categoryOf,
   companyContactSchema,
   inquiryReplySchema,
@@ -141,100 +143,136 @@ describe('toCompanyOrder / splitClientData (privacy, MW_005 spec §5)', () => {
   });
 });
 
-describe('offer schemas (spec B5)', () => {
-  it('every template field is optional: the total alone is enough', () => {
-    expect(
-      offerInputSchema.parse({ template: 'sea', details: {}, total: { egp: '5200' } }),
-    ).toEqual({
+describe('offer schemas (spec B5, MW_006 §2.2: minor units, validity, terms)', () => {
+  const validUntil = cairoDatePlus(7);
+  const offer = (template: string, details: unknown, total: unknown, extra = {}) => ({
+    template,
+    details,
+    total,
+    validUntil,
+    ...extra,
+  });
+
+  it('every template field is optional: the total and the validity are enough', () => {
+    expect(offerInputSchema.parse(offer('sea', {}, { egp: '5200' }))).toEqual({
       template: 'sea',
       details: {},
-      total: { egp: 5200 },
+      total: { egpMinor: 520_000 },
+      validUntil,
+      terms: { included: [], excluded: [] },
     });
-    expect(
-      offerSchemas.china.parse({ template: 'china', details: {}, total: { egp: 900 } }).total,
-    ).toEqual({
-      egp: 900,
+    expect(offerSchemas.china.parse(offer('china', {}, { egp: 900 })).total).toEqual({
+      egpMinor: 90_000,
     });
   });
 
-  it('dual currency: foreign and/or EGP, at least one; untouched lines from the form are dropped', () => {
-    const dual = (total: unknown) => ({ template: 'air', details: {}, total });
+  it('dual currency: foreign (USD / EUR / SAR / AED) and/or EGP, at least one', () => {
+    const dual = (total: unknown) => offer('air', {}, total);
     expect(
       offerInputSchema.parse(dual({ foreign: { amount: '1000', currency: 'USD' }, egp: '38000' }))
         .total,
-    ).toEqual({
-      foreign: { amount: 1000, currency: 'USD' },
-      egp: 38000,
-    });
+    ).toEqual({ foreign: { amountMinor: 100_000, currency: 'USD' }, egpMinor: 3_800_000 });
+    expect(
+      offerInputSchema.parse(dual({ foreign: { amount: '250.5', currency: 'SAR' } })).total,
+    ).toEqual({ foreign: { amountMinor: 25_050, currency: 'SAR' } });
     expect(
       offerInputSchema.parse(dual({ foreign: { amount: '', currency: 'EUR' }, egp: '500' })).total,
-    ).toEqual({ egp: 500 });
+    ).toEqual({ egpMinor: 50_000 });
     expect(
       issues(offerInputSchema, dual({ foreign: { amount: '', currency: 'USD' }, egp: '' })),
-    ).toEqual({
-      'total.egp': ['validation.offerTotalRequired'],
-    });
-    // EGP is not a "foreign" currency
+    ).toEqual({ 'total.egp': ['validation.offerTotalRequired'] });
+    // EGP is not a "foreign" currency; a currency name is never accepted as a currency
     expect(
       issues(offerInputSchema, dual({ foreign: { amount: 5, currency: 'EGP' } })),
+    ).toHaveProperty('total.foreign.currency');
+    expect(
+      issues(offerInputSchema, dual({ foreign: { amount: 5, currency: 'dollar' } })),
     ).toHaveProperty('total.foreign.currency');
   });
 
   it('EGP only (domestic, China): one amount, required; no foreign amount accepted', () => {
-    expect(issues(offerInputSchema, { template: 'domestic_land', details: {}, total: {} })).toEqual(
-      {
-        'total.egp': ['validation.required'],
-      },
-    );
+    expect(issues(offerInputSchema, offer('domestic_land', {}, {}))).toEqual({
+      'total.egp': ['validation.required'],
+    });
     expect(
-      issues(offerInputSchema, {
-        template: 'china',
-        details: {},
-        total: { egp: 10, foreign: { amount: 1, currency: 'USD' } },
-      }),
+      issues(
+        offerInputSchema,
+        offer('china', {}, { egp: 10, foreign: { amount: 1, currency: 'USD' } }),
+      ),
     ).toHaveProperty('total');
   });
 
-  it('amounts: positive only, Arabic digits and "٫" converted, 2 decimals kept', () => {
+  it('amounts become integer minor units: Arabic digits, "٫" and separators accepted', () => {
     const egp = (value: unknown) =>
-      offerSchemas.domestic_land.safeParse({
-        template: 'domestic_land',
-        details: {},
-        total: { egp: value },
-      });
-    expect(egp('٥٢٠٠').data?.total.egp).toBe(5200);
-    expect(egp('١٢٫٥').data?.total.egp).toBe(12.5);
-    expect(egp('10.456').data?.total.egp).toBe(10.46);
-    for (const bad of ['0', '-5', 'abc', 'Infinity']) expect(egp(bad).success).toBe(false);
+      offerSchemas.domestic_land.safeParse(offer('domestic_land', {}, { egp: value }));
+    expect(egp('٥٢٠٠').data?.total.egpMinor).toBe(520_000);
+    expect(egp('١٢٫٥').data?.total.egpMinor).toBe(1250);
+    expect(egp('1,250.75').data?.total.egpMinor).toBe(125_075);
+    expect(egp(0.1 + 0.2).data?.total.egpMinor).toBe(30); // no float drift
+    for (const bad of ['0', '-5', 'abc', 'Infinity', '10.456']) {
+      expect(egp(bad).success).toBe(false);
+    }
   });
 
   it('a full sea offer: cost lines in any currency, days, a date from today', () => {
-    const value = offerInputSchema.parse({
-      template: 'sea',
-      details: {
-        oceanFreight: { amount: '٨٠٠', currency: 'USD' },
-        thc: { amount: '', currency: 'USD' }, // untouched → dropped
-        blFee: { amount: '1500', currency: 'EGP' },
-        transitDays: '٢٥',
-        freeDays: '',
-        departureDate: tomorrow(),
-      },
-      total: { foreign: { amount: 900, currency: 'USD' } },
-    });
+    const value = offerInputSchema.parse(
+      offer(
+        'sea',
+        {
+          oceanFreight: { amount: '٨٠٠', currency: 'USD' },
+          thc: { amount: '', currency: 'USD' }, // untouched → dropped
+          blFee: { amount: '1500', currency: 'EGP' },
+          telexRelease: { amount: '75', currency: 'AED' },
+          transitDays: '٢٥',
+          freeDays: '',
+          departureDate: tomorrow(),
+        },
+        { foreign: { amount: 900, currency: 'USD' } },
+      ),
+    );
     expect(value.details).toEqual({
-      oceanFreight: { amount: 800, currency: 'USD' },
-      blFee: { amount: 1500, currency: 'EGP' },
+      oceanFreight: { amountMinor: 80_000, currency: 'USD' },
+      blFee: { amountMinor: 150_000, currency: 'EGP' },
+      telexRelease: { amountMinor: 7500, currency: 'AED' },
       transitDays: 25,
       departureDate: tomorrow(),
     });
   });
 
-  it('field rules: days 1–365, no past date, text lengths, unknown fields rejected', () => {
-    const land = (details: Record<string, unknown>) => ({
-      template: 'international_land',
-      details,
-      total: { egp: 1 },
+  it('validity: required, today … today + 60 days (Cairo)', () => {
+    const at = (date: unknown) => offer('sea', {}, { egp: 1 }, { validUntil: date });
+    expect(offerInputSchema.safeParse(at(cairoToday())).success).toBe(true);
+    expect(offerInputSchema.safeParse(at(cairoDatePlus(60))).success).toBe(true);
+    expect(issues(offerInputSchema, at(cairoDatePlus(61)))).toEqual({
+      validUntil: ['validation.validUntilRange'],
     });
+    expect(issues(offerInputSchema, at('2020-01-01'))).toEqual({
+      validUntil: ['validation.validUntilRange'],
+    });
+    expect(issues(offerInputSchema, at(undefined))).toHaveProperty('validUntil');
+  });
+
+  it('terms: includes / excludes checklist (never both), a note and terms up to 1000', () => {
+    const withTerms = (terms: unknown) => offer('sea', {}, { egp: 1 }, { terms });
+    expect(
+      offerInputSchema.parse(
+        withTerms({ included: ['insurance'], excluded: ['customs_duties'], notes: ' Cash only ' }),
+      ).terms,
+    ).toEqual({ included: ['insurance'], excluded: ['customs_duties'], notes: 'Cash only' });
+    expect(issues(offerInputSchema, withTerms({ included: ['vat'], excluded: ['vat'] }))).toEqual({
+      'terms.excluded': ['validation.inclusionConflict'],
+    });
+    expect(issues(offerInputSchema, withTerms({ notes: 'x'.repeat(1001) }))).toEqual({
+      'terms.notes': ['validation.termsLength'],
+    });
+    expect(issues(offerInputSchema, withTerms({ included: ['free_lunch'] }))).toHaveProperty(
+      'terms.included.0',
+    );
+  });
+
+  it('field rules: days 1–365, no past date, text lengths, unknown fields rejected', () => {
+    const land = (details: Record<string, unknown>) =>
+      offer('international_land', details, { egp: 1 });
     expect(issues(offerInputSchema, land({ transitDays: '0' }))).toEqual({
       'details.transitDays': ['validation.daysRange'],
     });
@@ -247,13 +285,10 @@ describe('offer schemas (spec B5)', () => {
     expect(issues(offerInputSchema, land({ notes: 'x'.repeat(501) }))).toEqual({
       'details.notes': ['validation.offerLongTextLength'],
     });
-    // a field of another template (strict objects)
     expect(
       issues(offerInputSchema, land({ oceanFreight: { amount: 1, currency: 'USD' } })),
     ).toHaveProperty('details');
-    expect(
-      offerInputSchema.safeParse({ template: 'rail', details: {}, total: { egp: 1 } }).success,
-    ).toBe(false);
+    expect(offerInputSchema.safeParse(offer('rail', {}, { egp: 1 })).success).toBe(false);
   });
 });
 

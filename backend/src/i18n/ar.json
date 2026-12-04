@@ -37,7 +37,12 @@
       "contactTitle": "رسالة تواصل جديدة",
       "companySubject": "طلب انضمام شركة جديد — {{reference}}",
       "companyTitle": "طلب انضمام شركة جديد",
-      "companyNote": "قيد المراجعة. المستندات متاحة في لوحة الإدارة فقط."
+      "companyNote": "قيد المراجعة. المستندات متاحة في لوحة الإدارة فقط.",
+      "ticketTitle": "تذكرة دعم جديدة",
+      "ticketReplyTitle": "رسالة جديدة على تذكرة دعم",
+      "ticketSubject": "تذكرة الدعم {{reference}}",
+      "ticketReplySubject": "رسالة جديدة على تذكرة الدعم {{reference}}",
+      "ticketNote": "للرد استخدم: npm run ticket-reply -w backend -- {{reference}} \"نص الرد\""
     },
     "labels": {
       "name": "الاسم",
@@ -46,7 +51,193 @@
       "reference": "رقم الطلب",
       "company": "الشركة",
       "region": "المنطقة",
-      "activities": "الأنشطة"
+      "activities": "الأنشطة",
+      "category": "التصنيف",
+      "subject": "الموضوع",
+      "order": "الطلب"
+    },
+    "invitation": {
+      "subject": "دعوة للانضمام إلى شركة على مرحال جو",
+      "title": "دعوة إلى فريق العمل",
+      "body": "مرحبًا {{name}}، دعتك {{company}} للانضمام إلى فريقها على مرحال جو بصفة {{role}}.",
+      "expiry": "يعمل رابط الدعوة مرة واحدة وتنتهي صلاحيته خلال {{days}} أيام.",
+      "action": "قبول الدعوة"
+    },
+    "roles": {
+      "owner": "المالك",
+      "manager": "مدير",
+      "agent": "موظف"
+    },
+    "emailChange": {
+      "subject": "تأكيد البريد الإلكتروني الجديد",
+      "title": "تأكيد عنوان البريد الإلكتروني الجديد",
+      "body": "استخدم رمز التحقق هذا لتأكيد تغيير البريد الإلكتروني لتسجيل الدخول. تنتهي صلاحيته خلال {{minutes}} دقائق."
+    },
+    "documentTypes": {
+      "commercial_register": "السجل التجاري",
+      "tax_card": "البطاقة الضريبية",
+      "customs_license": "الترخيص الجمركي"
+    },
+    "unsubscribe": {
+      "text": "تصلك هذه الرسالة وفق إعدادات الإشعارات الخاصة بك.",
+      "link": "إيقاف هذه الرسائل",
+      "doneTitle": "تم",
+      "done": "لن تصلك رسائل من هذا النوع بعد الآن. يمكنك تغيير ذلك في أي وقت من إعدادات الإشعارات.",
+      "invalid": "هذا الرابط غير صالح."
+    },
+    "securityNote": "هذا تنبيه أمني ولا يمكن إيقافه.",
+    "openPortal": "فتح مرحال جو",
+    "dailySummary": {
+      "subject": "الملخص اليومي للطلبات الجديدة",
+      "title": "طلبات جديدة مطابقة",
+      "body": "طابقت {{count}} طلبات جديدة خدمات شركتك خلال آخر 24 ساعة."
+    },
+    "notifications": {
+      "request_matched": {
+        "title": "طلب جديد مطابق {{orderId}}",
+        "body": "يوجد طلب جديد يطابق خدماتك بانتظار عرضك."
+      },
+      "offer_accepted": {
+        "title": "تم قبول عرضك ({{orderId}})",
+        "body": "قبل العميل عرضك {{offerId}}، والشحنة الآن قيد التنفيذ."
+      },
+      "offer_rejected": {
+        "title": "تم رفض عرضك ({{orderId}})",
+        "body": "رفض العميل عرضك {{offerId}}."
+      },
+      "offer_not_selected": {
+        "title": "لم يتم اختيار عرضك ({{orderId}})",
+        "body": "اختار العميل عرضًا آخر للطلب {{orderId}}."
+      },
+      "offer_expired": {
+        "title": "انتهت صلاحية عرضك ({{orderId}})",
+        "body": "انتهت صلاحية عرضك {{offerId}} قبل أن يتخذ العميل قراره."
+      },
+      "inquiry_received": {
+        "title": "استفسار جديد من العميل ({{orderId}})",
+        "body": "أرسل العميل استفسارًا بشأن عرضك {{offerId}}."
+      },
+      "order_delivered": {
+        "title": "تم تسليم الطلب {{orderId}}",
+        "body": "تم تحديد شحنة الطلب {{orderId}} على أنها مُسلَّمة."
+      },
+      "order_completed": {
+        "title": "اكتمل الطلب {{orderId}}",
+        "body": "أصبح الطلب {{orderId}} مكتملًا."
+      },
+      "review_received": {
+        "title": "تقييم جديد ({{orderId}})",
+        "body": "قيّم العميل شركتك عن الطلب {{orderId}}."
+      },
+      "document_expiring": {
+        "title": "{{documentType}} قاربت صلاحيته على الانتهاء",
+        "body": "تنتهي صلاحية {{documentType}} خلال {{days}} يومًا. ارفع المستند المجدد من الإعدادات."
+      },
+      "document_expired": {
+        "title": "انتهت صلاحية {{documentType}}",
+        "body": "انتهت صلاحية {{documentType}}. ارفع المستند المجدد من الإعدادات."
+      },
+      "offers_suspended": {
+        "title": "تم إيقاف تقديم العروض",
+        "body": "تم إيقاف تقديم العروض لانتهاء صلاحية مستند مطلوب. تستمر الشحنات الحالية."
+      },
+      "invitation_accepted": {
+        "title": "انضم {{memberName}} إلى فريقك",
+        "body": "قبل {{memberName}} الدعوة وانضم إلى فريق شركتك."
+      },
+      "member_deactivated": {
+        "title": "تم إيقاف حساب {{memberName}}",
+        "body": "تم إيقاف حساب عضو الفريق {{memberName}} وتسجيل خروجه."
+      },
+      "ticket_replied": {
+        "title": "رد الدعم على التذكرة {{ticketId}}",
+        "body": "رد فريق الدعم على تذكرتك {{ticketId}}."
+      },
+      "offer_received": {
+        "title": "عرض جديد على {{orderId}}",
+        "body": "وصلك عرض جديد على طلبك {{orderId}}."
+      },
+      "offer_updated": {
+        "title": "تم تحديث عرض ({{orderId}})",
+        "body": "حدّثت إحدى الشركات عرضها على طلبك {{orderId}}."
+      },
+      "offer_withdrawn": {
+        "title": "تم سحب عرض ({{orderId}})",
+        "body": "سحبت إحدى الشركات عرضها على طلبك {{orderId}}."
+      },
+      "inquiry_replied": {
+        "title": "تم الرد على استفسارك ({{orderId}})",
+        "body": "ردت الشركة على استفسارك بشأن الطلب {{orderId}}."
+      },
+      "shipment_updated": {
+        "title": "تحديث على الشحنة ({{orderId}})",
+        "body": "يوجد تحديث جديد على شحنة طلبك {{orderId}}."
+      },
+      "review_requested": {
+        "title": "قيّم شركة الشحن ({{orderId}})",
+        "body": "اكتمل طلبك {{orderId}}. أخبرنا بتقييمك لأداء الشركة."
+      },
+      "review_replied": {
+        "title": "ردت الشركة على تقييمك",
+        "body": "ردت الشركة على تقييمك للطلب {{orderId}}."
+      },
+      "email_changed": {
+        "title": "تم تغيير البريد الإلكتروني لتسجيل الدخول",
+        "body": "تم تغيير البريد الإلكتروني لتسجيل الدخول إلى حسابك على مرحال جو. إن لم تقم بذلك فتواصل مع الدعم فورًا."
+      },
+      "password_changed": {
+        "title": "تم تغيير كلمة المرور",
+        "body": "تم تغيير كلمة المرور لحسابك على مرحال جو وتسجيل الخروج من جلساتك الأخرى. إن لم تقم بذلك فتواصل مع الدعم فورًا."
+      },
+      "new_login": {
+        "title": "تسجيل دخول جديد إلى حسابك",
+        "body": "تم تسجيل الدخول إلى حسابك من جهاز جديد ({{device}}). إن لم تكن أنت فغيّر كلمة المرور."
+      }
+    }
+  },
+  "reports": {
+    "titles": {
+      "funnel": "مسار العروض",
+      "acceptance": "نسبة القبول",
+      "by_service": "حسب الخدمة",
+      "shipments": "الشحنات",
+      "volume": "حجم الأعمال",
+      "ratings": "اتجاه التقييمات",
+      "team": "أداء الفريق"
+    },
+    "columns": {
+      "stage": "المرحلة",
+      "count": "العدد",
+      "percent": "النسبة (%)",
+      "month": "الشهر",
+      "rate": "نسبة القبول (%)",
+      "submitted": "المقدمة",
+      "accepted": "المقبولة",
+      "rejected": "المرفوضة",
+      "notSelected": "لم يتم اختيارها",
+      "withdrawn": "المسحوبة",
+      "expired": "منتهية الصلاحية",
+      "orderCancelled": "أُلغي الطلب",
+      "awaiting": "بانتظار الرد",
+      "category": "الخدمة",
+      "offers": "العروض",
+      "active": "نشطة",
+      "delivered": "مُسلَّمة",
+      "completed": "مكتملة",
+      "currency": "العملة",
+      "amount": "المبلغ",
+      "total": "الإجمالي",
+      "average": "متوسط التقييم",
+      "reviews": "التقييمات",
+      "member": "العضو"
+    },
+    "categories": {
+      "sea": "شحن بحري",
+      "international_land": "شحن بري دولي",
+      "domestic_land": "شحن بري داخلي",
+      "air": "شحن جوي",
+      "shein": "شي إن",
+      "chinese_sites": "المواقع الصينية"
     }
   }
 }

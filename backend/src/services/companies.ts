@@ -56,6 +56,25 @@ export async function assertLegalNumbersFree(app: CompanyRegistration, ignoreCom
   if (data.some((row) => row.id !== ignoreCompanyId)) throw alreadyRegistered();
 }
 
+/** Registration Step 2 → company_services columns (also used by Settings → Services, MW_006). */
+export function servicesColumns(
+  app: Pick<CompanyRegistration, 'international' | 'domestic' | 'china'>,
+) {
+  return {
+    international_modes: app.international?.modes ?? [],
+    international_scope: app.international?.scope ?? null,
+    international_countries: app.international?.countries ?? [],
+    international_regions: app.international?.regions ?? [],
+    domestic_all_regions: app.domestic?.allRegions ?? false,
+    vehicle_types: app.domestic?.vehicleTypes ?? [],
+    vehicle_type_other: app.domestic?.vehicleTypeOther ?? null,
+    fleet_size: app.domestic?.fleetSize ?? null,
+    china_sites: app.china?.sites ?? [],
+    china_site_other: app.china?.siteOther ?? null,
+    china_services: app.china?.services ?? [],
+  };
+}
+
 /** Rows for create_company_registration() (snake_case = the table columns). */
 function toRegistrationArgs(
   userId: string,
@@ -85,19 +104,7 @@ function toRegistrationArgs(
       tax_number: app.taxNumber,
       notes: app.notes ?? null,
     },
-    p_services: {
-      international_modes: app.international?.modes ?? [],
-      international_scope: app.international?.scope ?? null,
-      international_countries: app.international?.countries ?? [],
-      international_regions: app.international?.regions ?? [],
-      domestic_all_regions: app.domestic?.allRegions ?? false,
-      vehicle_types: app.domestic?.vehicleTypes ?? [],
-      vehicle_type_other: app.domestic?.vehicleTypeOther ?? null,
-      fleet_size: app.domestic?.fleetSize ?? null,
-      china_sites: app.china?.sites ?? [],
-      china_site_other: app.china?.siteOther ?? null,
-      china_services: app.china?.services ?? [],
-    },
+    p_services: servicesColumns(app),
     p_domestic_regions: app.domestic?.regions ?? [],
     p_documents: stored.map(({ bucket, path, file }) => ({
       type: file.type,
@@ -271,13 +278,27 @@ export async function registerCompany(
  * The company's application status (MW_004 A1: login + GET /api/me route by it). One row per
  * company (`company_id` is unique); no row → null, which the client treats as not approved.
  */
+/**
+ * The application status of the user's company. MW_006: a team member's company comes from
+ * company_members (the founder's company id is their own user id). A deactivated member or
+ * company counts as "no access" (null), which routes to the status page, never the portal.
+ */
 export async function getCompanyStatus(userId: string): Promise<ApplicationStatus | null> {
-  const { data, error } = await db
-    .from('company_applications')
-    .select('status')
-    .eq('company_id', userId)
+  const { data: member, error: memberError } = await db
+    .from('company_members')
+    .select('company_id, status')
+    .eq('user_id', userId)
     .maybeSingle();
+  if (memberError) throw memberError;
+  if (member && member.status !== 'active') return null;
+  const companyId = member?.company_id ?? userId;
+  const [{ data, error }, company] = await Promise.all([
+    db.from('company_applications').select('status').eq('company_id', companyId).maybeSingle(),
+    db.from('companies').select('deactivated_at').eq('id', companyId).maybeSingle(),
+  ]);
   if (error) throw error;
+  if (company.error) throw company.error;
+  if (company.data?.deactivated_at) return null;
   return data?.status ?? null;
 }
 

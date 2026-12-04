@@ -14,6 +14,8 @@ import type { z } from 'zod';
 import { logEvent } from '../lib/logger.js';
 import { createSignInClient } from '../lib/supabase.js';
 import { HttpError } from '../middleware/errorHandler.js';
+import { loadMemberContext } from '../middleware/requireMember.js';
+import { recordLogin } from './account.js';
 import { grantInitialBalance } from './balance.js';
 import { companyStatusFor, completeCompanyVerification } from './companies.js';
 import { assertMailConfigured, mail } from './mail/index.js';
@@ -35,7 +37,7 @@ import {
  * are always INVALID_CREDENTIALS.
  */
 
-type Ctx = { ip?: string };
+type Ctx = { ip?: string; userAgent?: string };
 
 const neutral = otpSentResult;
 
@@ -144,7 +146,7 @@ const invalidCredentials = () =>
 /** POST /auth/login (spec 4.4): email or phone + password → Supabase session. */
 export async function login(
   { identifier, password }: { identifier: LoginIdentifier; password: string },
-  { ip }: Ctx,
+  { ip, userAgent }: Ctx,
 ): Promise<LoginResult> {
   const email =
     identifier.type === 'email'
@@ -165,6 +167,9 @@ export async function login(
   }
   if (error || !data.session) {
     logEvent('login_failed', ip, { email, reason: error?.code ?? 'no_session' });
+    // MW_006 §8.4 login history: only for an existing account (the answer stays the same)
+    const profile = await findProfileByEmail(email);
+    if (profile) await recordLogin(profile.id, false, { ip, userAgent });
     throw invalidCredentials();
   }
 
@@ -176,8 +181,19 @@ export async function login(
     throw invalidCredentials();
   }
 
+  // MW_006 §3.3, §8.12: a deactivated member or company cannot log in (right password,
+  // so naming the reason reveals nothing)
+  if (role === 'company') {
+    const member = await loadMemberContext(data.user.id);
+    if (member && (member.member_status !== 'active' || member.deactivated)) {
+      logEvent('login_failed', ip, { userId: data.user.id, reason: 'deactivated' });
+      throw new HttpError(403, 'ACCOUNT_DEACTIVATED', 'Account deactivated');
+    }
+  }
+
   const companyStatus = await companyStatusFor(data.user.id, role);
   logEvent('login_success', ip, { userId: data.user.id, reason: role });
+  await recordLogin(data.user.id, true, { ip, userAgent });
   const { access_token, refresh_token } = data.session;
   return {
     status: 'authenticated',

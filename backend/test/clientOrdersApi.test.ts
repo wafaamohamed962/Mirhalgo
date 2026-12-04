@@ -110,7 +110,7 @@ describe('GET /api/orders/:reference', () => {
       updatedAt: '2026-11-30T10:30:00Z',
       company: null,
       isNew: true,
-      total: { egp: 5000 },
+      total: { egpMinor: 500_000 },
     });
     expect(offers[0].updatedAt).toBeNull();
     expect(timeline).toEqual([
@@ -167,7 +167,7 @@ describe('GET /api/orders/:reference', () => {
         id: 'IQ-000005',
         question: 'Is insurance included?',
         askedAt: '2026-11-30T12:00:00Z',
-        reply: { text: 'Yes, it is included.', sentAt: '2026-11-30T13:00:00Z' },
+        reply: { text: 'Yes, it is included.', sentAt: '2026-11-30T13:00:00Z', attachment: null },
       },
     ]);
     expect(res.body.data.offers[0].inquiries).toEqual([]);
@@ -196,7 +196,13 @@ describe('actions', () => {
     expect(ok.body.data).toEqual({ reference: 'MG1002', status: 'in_progress' });
     expect(fake.calls.at(-1)).toEqual({
       name: 'accept_offer',
-      args: { p_customer: CUSTOMER.id, p_reference: 'MG1002', p_offer: 'OF-000011' },
+      // MW_006 §12.3: payments off → the order goes straight to in_progress
+      args: {
+        p_customer: CUSTOMER.id,
+        p_reference: 'MG1002',
+        p_offer: 'OF-000011',
+        p_require_payment: false,
+      },
     });
     fake.rpcs.accept_offer = () => {
       throw new RpcFailure('ORDER_NOT_OPEN');

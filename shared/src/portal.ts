@@ -53,6 +53,8 @@ export const ORDER_STATUSES = [
   'under_review',
   'awaiting_offers',
   'offers_received',
+  // MW_006 §12.3: between acceptance and in_progress, only while PAYMENTS_ENABLED=true
+  'awaiting_payment',
   'in_progress',
   'delivered',
   'completed',

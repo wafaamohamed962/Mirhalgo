@@ -6,17 +6,22 @@ import {
   type ClientOrderDetails,
   type ClientOrderList,
   type ClientOrderListQuery,
+  type ForeignCurrency,
   type OfferDetails,
   type OrderStatus,
   type ServiceCategory,
   type WinnerCompany,
 } from '@mirhalgo/shared';
+import { config } from '../config.js';
 import { logEvent } from '../lib/logger.js';
 import { db } from '../lib/supabase.js';
 import type { AuthUser } from '../middleware/requireAuth.js';
 import type { InquiryRow, OfferRow } from '../types/database.js';
-import { offerTotal, rowsOf, rpc } from './marketplace.js';
+import { notFound, offerTotal, rowsOf, rpc, termsOf, totalOf } from './marketplace.js';
 import { loadOrder } from './orders.js';
+import { signedUrl } from './portalFiles.js';
+import { clientReview } from './reviews.js';
+import { clientShipment, clientShipmentFileUrl } from './shipments.js';
 
 /*
  * The client side of the marketplace (MW_005 spec §6, §7.2). Every call is scoped to the
@@ -50,19 +55,24 @@ function partnerNumbers(offers: OfferRow[]) {
   return numbers;
 }
 
+/** MW_006 §8.1 / §8.5: the display name and the contact details the company chose. */
 async function winnerCompany(companyId: string): Promise<WinnerCompany | null> {
   const [company, profile] = await Promise.all([
-    db.from('companies').select('legal_name, whatsapp').eq('id', companyId).maybeSingle(),
+    db
+      .from('companies')
+      .select('legal_name, display_name, whatsapp, contact_email, contact_phone')
+      .eq('id', companyId)
+      .maybeSingle(),
     db.from('profiles').select('email, phone').eq('id', companyId).maybeSingle(),
   ]);
   if (company.error) throw company.error;
   if (profile.error) throw profile.error;
-  if (!company.data || !profile.data) return null;
-  const row = company.data as unknown as { legal_name: string; whatsapp: string | null };
+  if (!company.data) return null;
+  const row = company.data;
   return {
-    name: row.legal_name,
-    email: profile.data.email,
-    phone: profile.data.phone,
+    name: row.display_name ?? row.legal_name,
+    email: row.contact_email ?? profile.data?.email ?? '',
+    phone: row.contact_phone ?? profile.data?.phone ?? '',
     whatsapp: row.whatsapp,
   };
 }
@@ -71,7 +81,14 @@ const toInquiry = (row: InquiryRow): ClientInquiry => ({
   id: row.id,
   question: row.question,
   askedAt: row.asked_at,
-  reply: row.reply && row.replied_at ? { text: row.reply, sentAt: row.replied_at } : null,
+  reply:
+    row.reply && row.replied_at
+      ? {
+          text: row.reply,
+          sentAt: row.replied_at,
+          attachment: row.reply_file_name ? { id: `i-${row.id}`, name: row.reply_file_name } : null,
+        }
+      : null,
 });
 
 /**
@@ -99,7 +116,10 @@ export async function getOrderDetails(
 
   const acceptedId = (row.accepted_offer_id as string | null) ?? null;
   const accepted = offers.find((o) => o.id === acceptedId);
-  const winner = accepted ? await winnerCompany(accepted.company_id) : null;
+  const [winner, review] = await Promise.all([
+    accepted ? winnerCompany(accepted.company_id) : Promise.resolve(null),
+    clientReview(row.id),
+  ]);
   const numbers = partnerNumbers(offers);
 
   // only the offers in this response: one submitted meanwhile stays new for the next read
@@ -123,6 +143,9 @@ export async function getOrderDetails(
     submittedAt: offer.submitted_at,
     updatedAt: offer.edited_at,
     rejectionReason: offer.rejection_reason,
+    validUntil: offer.valid_until,
+    terms: termsOf(offer.terms),
+    withdrawalReason: offer.withdrawal_reason,
     company: offer.id === acceptedId ? winner : null,
     inquiries: inquiries.filter((i) => i.offer_id === offer.id).map(toInquiry),
     isNew: offer.client_seen_at === null,
@@ -141,7 +164,45 @@ export async function getOrderDetails(
     completionMode: (row.completion_mode as ClientOrderDetails['completionMode']) ?? null,
     cancelledAt: (row.cancelled_at as string | null) ?? null,
     cancelReason: (row.cancel_reason as string | null) ?? null,
+    agreedTotal: acceptedId
+      ? totalOf(
+          row.agreed_foreign_minor as number | null,
+          row.agreed_foreign_currency as ForeignCurrency | null,
+          row.agreed_egp_minor as number | null,
+        )
+      : null,
+    paymentStatus: (row.payment_status as ClientOrderDetails['paymentStatus']) ?? 'not_required',
+    shipment: acceptedId
+      ? await clientShipment(
+          row.id,
+          row.category as ServiceCategory,
+          (row.tracking_reference as string | null) ?? null,
+        )
+      : null,
+    review,
+    canReview: row.status === 'completed' && review === null,
   };
+}
+
+/**
+ * GET /api/orders/:ref/files/:fileId: a file the client may open (5-minute signed URL):
+ * a shared shipment file (`u-` / `d-`) or a reply's file (`i-<inquiry id>`).
+ */
+export async function clientFileUrl(user: AuthUser, reference: string, fileId: string) {
+  const { row } = await loadOrder({ reference, customerId: user.id });
+  if (fileId.startsWith('i-')) {
+    const { data, error } = await db
+      .from('inquiries')
+      .select('reply_file_path, reply_file_name')
+      .eq('id', fileId.slice(2))
+      .eq('order_id', row.id)
+      .eq('customer_id', user.id)
+      .maybeSingle();
+    if (error) throw error;
+    if (!data?.reply_file_path || !data.reply_file_name) throw notFound();
+    return signedUrl(data.reply_file_path, data.reply_file_name);
+  }
+  return clientShipmentFileUrl(row.id, fileId);
 }
 
 // ── actions (each one transaction in SQL; ownership + status re-checked there) ─────────────
@@ -156,6 +217,8 @@ export async function acceptOffer(user: AuthUser, reference: string, offerId: st
     p_customer: user.id,
     p_reference: reference,
     p_offer: offerId,
+    // MW_006 §12.3: off by default; the order then waits for payment (docs/payments.md)
+    p_require_payment: config.PAYMENTS_ENABLED,
   });
   logEvent('offer_accepted', ip, { userId: user.id, reference });
   return result(reference, status);

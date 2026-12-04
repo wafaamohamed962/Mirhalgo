@@ -1,40 +1,32 @@
 import { z } from 'zod';
 import { FOREIGN_CURRENCIES, type ForeignCurrency } from '../companyPortal.js';
-import { CURRENCIES } from '../orders.js';
+import { OFFER_VALIDITY } from '../marketplace.js';
+import { CURRENCY_CODES, parseMoneyInput, type CurrencyCode } from '../money.js';
 import { emailSchema, optional, optionalIntSchema, phoneSchema, textSchema } from './fields.js';
-import { notPastDate, numberInput } from './orders.js';
+import { cairoToday, notPastDate, numberInput } from './orders.js';
 
 /*
- * Company portal forms (MW_004 B1, spec B5 + B8 + B9). Used by the web forms and the mock
- * handlers now, and by the real API later. The password form reuses `changePasswordSchema`
- * (current + new + confirm, the sign-up policy).
+ * Company portal forms (MW_004 B1, spec B5 + B8 + B9; MW_006 §2.2). The same schemas validate
+ * the web forms and the API. Money (MW_006 §12.1): a person types a major-unit amount, the
+ * schema turns it into integer minor units with the shared money utility; responses carry
+ * minor units too (`amountMinor`, `egpMinor`).
  */
 
 const required = () => ({ errorMap: () => ({ message: 'validation.required' }) });
 
 export const COMPANY_PORTAL_LIMITS = {
-  money: 1_000_000_000,
   days: { min: 1, max: 365 },
   shortText: { min: 1, max: 100 },
   longText: { min: 1, max: 500 },
   reply: { min: 10, max: 2000 },
+  /** MW_006 §2.2 */
+  terms: { min: 1, max: 1000 },
+  inclusionsNote: { min: 1, max: 300 },
+  withdrawReason: { min: 1, max: 300 },
 } as const;
 const L = COMPANY_PORTAL_LIMITS;
 
 // ── fields ───────────────────────────────────────────────────────────────────────────
-
-/** A positive amount: Arabic / Persian digits and "٫" accepted, 2 decimals kept. */
-const amountNumber = z
-  .number({
-    required_error: 'validation.required',
-    invalid_type_error: 'validation.positiveNumber',
-  })
-  .finite('validation.positiveNumber')
-  .gt(0, 'validation.positiveNumber')
-  .max(L.money, 'validation.positiveNumber')
-  .transform((n) => Number(n.toFixed(2)));
-const amount = z.preprocess(numberInput, amountNumber);
-const optionalAmount = z.preprocess(numberInput, amountNumber.optional());
 
 /** A form sends `{ amount: '', currency }` for an untouched line: that means "no value". */
 const withoutEmptyAmount = (value: unknown) =>
@@ -42,14 +34,48 @@ const withoutEmptyAmount = (value: unknown) =>
     ? undefined
     : value;
 
-/** An optional cost line (ocean freight, THC…) in any currency. Not summed into the total. */
-const costLine = z.preprocess(
-  withoutEmptyAmount,
+/**
+ * `{ amount, currency }` as typed (Arabic digits, "٫", thousands separators accepted) →
+ * `{ amountMinor, currency }`. A positive amount with at most 2 decimals.
+ */
+const moneyLine = <C extends readonly [CurrencyCode, ...CurrencyCode[]]>(currencies: C) =>
   z
-    .object({ amount, currency: z.enum(CURRENCIES, required()) })
+    .object({ amount: z.unknown(), currency: z.enum(currencies, required()) })
     .strict()
-    .optional(),
+    .transform((line, ctx) => {
+      const amountMinor = parseMoneyInput(line.amount, line.currency as CurrencyCode);
+      if (amountMinor === null) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'validation.positiveNumber',
+          path: ['amount'],
+        });
+        return z.NEVER;
+      }
+      return { amountMinor, currency: line.currency as C[number] };
+    });
+
+/** An optional cost line (ocean freight, THC…) in any currency. Not summed into the total. */
+const costLine = z.preprocess(withoutEmptyAmount, moneyLine(CURRENCY_CODES).optional());
+
+/** An EGP amount typed alone (EGP-only totals) → minor units. */
+const egpAmount = z.unknown().transform((value, ctx) => {
+  const minor = parseMoneyInput(value, 'EGP');
+  if (minor === null) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message:
+        numberInput(value) === undefined ? 'validation.required' : 'validation.positiveNumber',
+    });
+    return z.NEVER;
+  }
+  return minor;
+});
+const optionalEgpAmount = z.preprocess(
+  (value) => (numberInput(value) === undefined ? undefined : value),
+  egpAmount.optional(),
 );
+
 const days = optionalIntSchema(L.days, 'validation.daysRange');
 const date = optional(notPastDate);
 const shortText = optional(textSchema(L.shortText, 'validation.offerTextLength'));
@@ -61,26 +87,90 @@ const vehicleType = optional(z.string().regex(/^[A-Za-z0-9_.-]{1,60}$/, 'validat
 
 // ── total cost (spec B5) ────────────────────────────────────────────────────────────────
 
-/** Foreign (USD / EUR) and/or EGP: at least one, both allowed. */
+/** Foreign currency (USD / EUR / SAR / AED) and/or EGP: at least one, both allowed. */
 const dualTotal = z
   .object({
-    foreign: z.preprocess(
-      withoutEmptyAmount,
-      z
-        .object({ amount, currency: z.enum(FOREIGN_CURRENCIES, required()) })
-        .strict()
-        .optional(),
-    ),
-    egp: optionalAmount,
+    foreign: z.preprocess(withoutEmptyAmount, moneyLine(FOREIGN_CURRENCIES).optional()),
+    egp: optionalEgpAmount,
   })
   .strict()
   .refine((total) => total.foreign !== undefined || total.egp !== undefined, {
     message: 'validation.offerTotalRequired',
     path: ['egp'],
-  });
-const egpTotal = z.object({ egp: amount }).strict();
+  })
+  .transform(({ foreign, egp }) => totalOf(foreign, egp));
+const egpTotal = z
+  .object({ egp: egpAmount })
+  .strict()
+  .transform(({ egp }) => totalOf(undefined, egp));
 
-export type OfferTotal = { foreign?: { amount: number; currency: ForeignCurrency }; egp?: number };
+/** Stored / returned totals, in minor units. */
+export type OfferTotal = {
+  foreign?: { amountMinor: number; currency: ForeignCurrency };
+  egpMinor?: number;
+};
+function totalOf(
+  foreign: { amountMinor: number; currency: ForeignCurrency } | undefined,
+  egpMinor: number | undefined,
+): OfferTotal {
+  return {
+    ...(foreign && { foreign }),
+    ...(egpMinor !== undefined && { egpMinor }),
+  };
+}
+
+// ── validity, inclusions, terms (MW_006 §2.2) ──────────────────────────────────────────
+
+/** "Price includes / excludes" checklist (shown to the client). */
+export const OFFER_INCLUSIONS = [
+  'customs_duties',
+  'vat',
+  'port_charges',
+  'insurance',
+  'door_delivery',
+  'loading_unloading',
+  'packaging',
+  'storage',
+] as const;
+export type OfferInclusion = (typeof OFFER_INCLUSIONS)[number];
+
+/** "YYYY-MM-DD" `days` after today (Cairo). */
+export function cairoDatePlus(days: number, now = new Date()): string {
+  const [y, m, d] = cairoToday(now).split('-').map(Number) as [number, number, number];
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
+
+/** Today … today + 60 days (Cairo). Default 7 days (the form's default value). */
+export const validUntilSchema = z
+  .string(required())
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'validation.required')
+  .refine(
+    (value) => value >= cairoToday() && value <= cairoDatePlus(OFFER_VALIDITY.maxDays),
+    'validation.validUntilRange',
+  );
+
+const inclusionList = z
+  .array(z.enum(OFFER_INCLUSIONS))
+  .max(OFFER_INCLUSIONS.length)
+  .refine((list) => new Set(list).size === list.length, 'validation.duplicate')
+  .default([]);
+
+export const offerTermsSchema = z
+  .object({
+    included: inclusionList,
+    excluded: inclusionList,
+    inclusionsNote: optional(
+      textSchema(L.inclusionsNote, 'validation.inclusionsNoteLength', { multiline: true }),
+    ),
+    notes: optional(textSchema(L.terms, 'validation.termsLength', { multiline: true })),
+  })
+  .strict()
+  .refine((terms) => !terms.included.some((key) => terms.excluded.includes(key)), {
+    message: 'validation.inclusionConflict',
+    path: ['excluded'],
+  })
+  .default({});
+export type OfferTerms = z.output<typeof offerTermsSchema>;
 
 // ── the five templates (every field optional, the total required) ──────────────────────────
 
@@ -131,7 +221,16 @@ const offerOf = <T extends string, D extends z.ZodTypeAny, M extends z.ZodTypeAn
   template: T,
   details: D,
   total: M,
-) => z.object({ template: z.literal(template), details, total }).strict();
+) =>
+  z
+    .object({
+      template: z.literal(template),
+      details,
+      total,
+      validUntil: validUntilSchema,
+      terms: offerTermsSchema,
+    })
+    .strict();
 
 /** One schema per template, for the form resolver (spec B5: the form follows the category). */
 export const offerSchemas = {
@@ -156,6 +255,14 @@ export const offerInputSchema = z.discriminatedUnion('template', [
 export type OfferInput = z.input<typeof offerInputSchema>;
 export type OfferValues = z.output<typeof offerInputSchema>;
 export type OfferDetails = OfferValues['details'];
+/** A stored cost line (details): minor units + ISO code. */
+export type CostLine = { amountMinor: number; currency: CurrencyCode };
+
+/** POST /company/offers/:id/withdraw (MW_006 §2.3): optional reason. */
+export const withdrawOfferSchema = z.object({
+  reason: optional(textSchema(L.withdrawReason, 'validation.reasonLength', { multiline: true })),
+});
+export type WithdrawOfferInput = z.infer<typeof withdrawOfferSchema>;
 
 // ── inquiries and settings (spec B8, B9) ────────────────────────────────────────────────
 

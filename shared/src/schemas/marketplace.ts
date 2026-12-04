@@ -1,6 +1,13 @@
 import { z } from 'zod';
 import { CLIENT_ORDER_FILTERS, CLIENT_ORDER_SORTS } from '../marketplace.js';
-import { COMPANY_OFFER_FILTERS, DASHBOARD_RANGES, INQUIRY_STATUSES } from '../companyPortal.js';
+import {
+  COMPANY_OFFER_FILTERS,
+  DASHBOARD_RANGES,
+  INQUIRY_STATUSES,
+  REQUEST_MODES,
+  REQUEST_SERVICES,
+  REQUEST_SORTS,
+} from '../companyPortal.js';
 import { optional, textSchema } from './fields.js';
 import { PORTAL_LIMITS, questionSchema } from './portal.js';
 
@@ -68,5 +75,25 @@ export const companyInquiriesQuerySchema = z.object({
   q: search,
 });
 
-/** GET /api/company/requests */
-export const companyRequestsQuerySchema = z.object({ q: search });
+const isoDate = z
+  .string()
+  .regex(/^d{4}-d{2}-d{2}$/)
+  .optional();
+const flag = z
+  .enum(['true', 'false'])
+  .optional()
+  .transform((value) => value === 'true');
+
+/** GET /api/company/requests (MW_006 §2.1: filters, sort, 20 per page, hidden). */
+export const companyRequestsQuerySchema = z.object({
+  q: search,
+  service: z.enum(REQUEST_SERVICES).optional(),
+  mode: z.enum(REQUEST_MODES).optional(),
+  from: isoDate,
+  to: isoDate,
+  unviewed: flag,
+  hidden: flag,
+  sort: z.enum(REQUEST_SORTS).default('newest'),
+  page: z.coerce.number().int().min(1).max(10_000).default(1),
+});
+export type CompanyRequestsQuery = z.infer<typeof companyRequestsQuerySchema>;

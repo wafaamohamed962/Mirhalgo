@@ -1,6 +1,19 @@
 import type {
   ApplicationStatus,
   AttachmentSlot,
+  CompanyActivity,
+  CompanyOverviewExtras,
+  CompanyRequest,
+  CurrencyCode,
+  ForeignCurrency,
+  InvitationStatus,
+  MemberRole,
+  MemberStatus,
+  ReportType,
+  ReviewsSummary,
+  ShipmentDocumentType,
+  SupportCategory,
+  SupportStatus,
   ClientEventType,
   ClientOrderFilter,
   ClientOrderList,
@@ -90,6 +103,13 @@ export type CompanyDocumentRow = {
   mime_type: string;
   size_bytes: number;
   uploaded_at: Timestamp;
+  /** MW_006 §8.3: versions, review status, expiry */
+  version: number;
+  status: 'approved' | 'pending_review' | 'superseded' | 'rejected';
+  expires_at: string | null;
+  uploaded_by: string | null;
+  reviewed_at: Timestamp | null;
+  reminders_sent: string[];
 };
 
 export type CompanyApplicationRow = {
@@ -119,6 +139,24 @@ export type CompanyRow = {
   whatsapp: string | null;
   /** MW_005: set by approve-company (--suspend / --allow) */
   offer_submission: OfferSubmissionStatus;
+  // MW_006 §8
+  representative_name: string;
+  representative_title: string;
+  city: string;
+  street: string;
+  website: string | null;
+  years_in_business: number | null;
+  display_name: string | null;
+  about_ar: string | null;
+  about_en: string | null;
+  social_links: Record<string, string>;
+  contact_email: string | null;
+  contact_phone: string | null;
+  operations_email: string | null;
+  hide_offers: boolean;
+  suspension_reason: 'document_expired' | 'administration' | null;
+  max_members: number;
+  deactivated_at: Timestamp | null;
 };
 
 /** Reference lists (MW_003): public read of active rows, written by migrations only. */
@@ -206,11 +244,17 @@ export type OfferRow = {
   company_id: string;
   template: OfferTemplate;
   details: Record<string, unknown>;
-  /** numeric columns arrive as numbers (or strings for very large values) */
-  foreign_amount: number | string | null;
-  foreign_currency: 'USD' | 'EUR' | null;
-  egp_amount: number | string | null;
+  /** MW_006: integer minor units (bigint; supabase-js returns numbers) */
+  foreign_amount_minor: number | null;
+  foreign_currency: ForeignCurrency | null;
+  egp_amount_minor: number | null;
   status: OfferStatus;
+  valid_until: string;
+  terms: Record<string, unknown>;
+  submitted_by: string | null;
+  updated_by: string | null;
+  withdrawn_at: Timestamp | null;
+  withdrawal_reason: string | null;
   rejection_reason: string | null;
   submitted_at: Timestamp;
   updated_at: Timestamp;
@@ -237,6 +281,11 @@ export type InquiryRow = {
   status: InquiryStatus;
   asked_at: Timestamp;
   replied_at: Timestamp | null;
+  replied_by: string | null;
+  reply_file_path: string | null;
+  reply_file_name: string | null;
+  reply_file_mime: string | null;
+  reply_file_size: number | null;
 };
 
 export type ActivityEventRow = {
@@ -275,13 +324,364 @@ export type CompanyRequestRow = {
   our_offers_count: number;
   first_viewed_at: Timestamp | null;
   accepted_offer_company: string | null;
+  hidden: boolean;
 };
 
 type OfferAmounts = {
   p_details: Record<string, unknown>;
-  p_foreign_amount: number | null;
-  p_foreign_currency: 'USD' | 'EUR' | null;
-  p_egp_amount: number | null;
+  p_foreign_minor: number | null;
+  p_foreign_currency: ForeignCurrency | null;
+  p_egp_minor: number | null;
+  p_valid_until: string;
+  p_terms: Record<string, unknown>;
+};
+
+// ── MW_006 ──────────────────────────────────────────────────────────────────────────────
+
+/** New tables: inserts / updates are checked by the database constraints. */
+type Writable<Row> = Table<Row, Partial<Row>, Partial<Row>>;
+
+/** A file stored with a row: {path, name, mime, size} (function argument). */
+export type FileArg = { path: string; name: string; mime: string; size: number } | null;
+
+export type CompanyMemberRow = {
+  user_id: string;
+  company_id: string;
+  role: MemberRole;
+  status: MemberStatus;
+  invited_by: string | null;
+  joined_at: Timestamp;
+  deactivated_at: Timestamp | null;
+  updated_at: Timestamp;
+};
+
+export type CompanyInvitationRow = {
+  id: string;
+  company_id: string;
+  email: string;
+  first_name: string;
+  last_name: string;
+  role: MemberRole;
+  token_hash: string;
+  status: InvitationStatus;
+  invited_by: string | null;
+  created_at: Timestamp;
+  expires_at: Timestamp;
+  sent_count: number;
+  accepted_at: Timestamp | null;
+  accepted_user_id: string | null;
+  revoked_at: Timestamp | null;
+};
+
+export type ServiceChangeRow = {
+  id: string;
+  company_id: string;
+  status: 'pending' | 'approved' | 'rejected';
+  services: Record<string, unknown>;
+  added_activities: CompanyActivity[];
+  requested_by: string | null;
+  created_at: Timestamp;
+  decided_at: Timestamp | null;
+};
+
+export type MilestoneRow = {
+  category: ServiceCategory;
+  code: string;
+  position: number;
+  label_ar: string;
+  label_en: string;
+  active: boolean;
+};
+
+export type ShipmentUpdateRow = {
+  id: number;
+  order_id: string;
+  company_id: string;
+  category: ServiceCategory;
+  milestone: string;
+  note: string | null;
+  file_path: string | null;
+  file_name: string | null;
+  file_mime: string | null;
+  file_size: number | null;
+  visible_to_client: boolean;
+  member_id: string | null;
+  created_at: Timestamp;
+};
+
+export type ShipmentDocumentRow = {
+  id: string;
+  order_id: string;
+  company_id: string;
+  type: ShipmentDocumentType;
+  storage_path: string;
+  original_name: string;
+  mime_type: string;
+  size_bytes: number;
+  shared_with_client: boolean;
+  member_id: string | null;
+  uploaded_at: Timestamp;
+};
+
+export type ReviewRow = {
+  id: string;
+  order_id: string;
+  company_id: string;
+  customer_id: string;
+  overall: number;
+  communication: number | null;
+  punctuality: number | null;
+  value: number | null;
+  comment: string | null;
+  created_at: Timestamp;
+  edited_at: Timestamp | null;
+  reply: string | null;
+  replied_at: Timestamp | null;
+  reply_edited_at: Timestamp | null;
+  replied_by: string | null;
+  company_seen_at: Timestamp | null;
+};
+
+export type NotificationRow = {
+  id: number;
+  recipient_id: string;
+  type: string;
+  data: Record<string, unknown>;
+  created_at: Timestamp;
+  read_at: Timestamp | null;
+};
+
+export type NotificationPreferenceRow = {
+  user_id: string;
+  type: string;
+  in_app: boolean;
+  email: boolean;
+};
+
+export type MemberPreferencesRow = {
+  user_id: string;
+  language: 'ar' | 'en';
+  default_currency: CurrencyCode;
+  default_validity_days: number;
+  daily_summary: boolean;
+  updated_at: Timestamp;
+};
+
+export type QuickReplyRow = {
+  id: string;
+  company_id: string;
+  position: number;
+  title: string;
+  text: string;
+  updated_by: string | null;
+  updated_at: Timestamp;
+};
+
+export type EmailOutboxRow = {
+  id: number;
+  to_email: string;
+  user_id: string | null;
+  template: string;
+  data: Record<string, unknown>;
+  language: 'ar' | 'en';
+  status: 'pending' | 'sending' | 'sent' | 'failed';
+  attempts: number;
+  next_attempt_at: Timestamp;
+  locked_until: Timestamp | null;
+  last_error: string | null;
+  dedupe_key: string | null;
+  created_at: Timestamp;
+  sent_at: Timestamp | null;
+};
+
+export type SupportTicketRow = {
+  id: string;
+  company_id: string;
+  created_by: string | null;
+  category: SupportCategory;
+  subject: string;
+  order_id: string | null;
+  status: SupportStatus;
+  created_at: Timestamp;
+  updated_at: Timestamp;
+  company_seen_at: Timestamp;
+};
+
+export type SupportMessageRow = {
+  id: number;
+  ticket_id: string;
+  author_type: 'company' | 'support';
+  author_id: string | null;
+  body: string;
+  file_path: string | null;
+  file_name: string | null;
+  file_mime: string | null;
+  file_size: number | null;
+  created_at: Timestamp;
+};
+
+export type LoginHistoryRow = {
+  id: number;
+  user_id: string;
+  success: boolean;
+  ip: string | null;
+  user_agent: string | null;
+  device_key: string | null;
+  created_at: Timestamp;
+};
+
+export type EmailChangeRequestRow = {
+  id: string;
+  user_id: string;
+  new_email: string;
+  code_hash: string;
+  attempts: number;
+  expires_at: Timestamp;
+  used_at: Timestamp | null;
+  created_at: Timestamp;
+};
+
+export type AuditLogRow = {
+  id: number;
+  company_id: string | null;
+  actor_id: string | null;
+  action: string;
+  entity_id: string | null;
+  before: unknown;
+  after: unknown;
+  ip: string | null;
+  created_at: Timestamp;
+};
+
+export type BillingProfileRow = {
+  company_id: string;
+  legal_name: string;
+  tax_number: string | null;
+  address: string;
+  email: string;
+  updated_by: string | null;
+  created_at: Timestamp;
+  updated_at: Timestamp;
+};
+
+export type InvoiceRow = {
+  id: string;
+  number: string;
+  party: 'company' | 'customer';
+  company_id: string | null;
+  customer_id: string | null;
+  order_id: string | null;
+  currency: CurrencyCode;
+  subtotal_minor: number;
+  tax_minor: number;
+  total_minor: number;
+  status: 'draft' | 'issued' | 'paid' | 'void';
+  issued_at: Timestamp | null;
+  pdf_path: string | null;
+  created_at: Timestamp;
+};
+
+export type PaymentWebhookEventRow = {
+  id: number;
+  provider: string;
+  event_id: string;
+  payload: Record<string, unknown>;
+  signature_valid: boolean;
+  received_at: Timestamp;
+  processed_at: Timestamp | null;
+};
+
+export type MemberContextRow = {
+  company_id: string;
+  role: MemberRole;
+  member_status: MemberStatus;
+  company_status: ApplicationStatus | null;
+  deactivated: boolean;
+  offer_submission: OfferSubmissionStatus;
+  suspension_reason: 'document_expired' | 'administration' | null;
+};
+
+export type CompanyShipmentRow = {
+  order_id: string;
+  reference: string;
+  service: ServiceType;
+  category: ServiceCategory;
+  status: OrderStatus;
+  customer_id: string;
+  contact_name: string;
+  accepted_at: Timestamp;
+  accepted_offer_id: string;
+  agreed_foreign_minor: number | null;
+  agreed_foreign_currency: ForeignCurrency | null;
+  agreed_egp_minor: number | null;
+  tracking_reference: string | null;
+  current_milestone: string | null;
+  last_update_at: Timestamp | null;
+};
+
+export type SessionRow = {
+  id: string;
+  created_at: Timestamp;
+  last_active_at: Timestamp;
+  user_agent: string | null;
+  ip: string | null;
+};
+
+/** Totals as the SQL reads return them (minor units). */
+export type RawTotal = {
+  foreignMinor: number | null;
+  foreignCurrency: ForeignCurrency | null;
+  egpMinor: number | null;
+};
+
+export type CompetitorRowRaw = {
+  orderId: string;
+  category: ServiceCategory;
+  service: ServiceType;
+  ours: Array<RawTotal & { id: string; status: OfferStatus }>;
+  visibleCount: number;
+  hiddenCount: number;
+};
+
+export type CompetitorOffersRaw = {
+  orderId: string;
+  category: ServiceCategory;
+  ourOfferIds: string[];
+  competitors: Array<
+    RawTotal & { label: number; status: OfferStatus; template: OfferTemplate; createdAt: Timestamp }
+  >;
+  hiddenCount: number;
+};
+
+export type DirectoryCompanyRaw = {
+  id: string;
+  displayName: string;
+  activities: CompanyActivity[];
+  internationalScope: InternationalScope | null;
+  aboutAr: string | null;
+  aboutEn: string | null;
+  yearsInBusiness: number | null;
+  fleetSize: number | null;
+  website: string | null;
+  socialLinks: Record<string, string>;
+  country: string;
+  region: string;
+  domesticAllRegions: boolean | null;
+  domesticRegions: string[];
+  rating: number | null;
+  reviewsCount: number;
+  completedOrders: number;
+  logoPath: string | null;
+};
+
+type ReviewArgs = {
+  p_customer: string;
+  p_reference: string;
+  p_overall: number;
+  p_communication: number | null;
+  p_punctuality: number | null;
+  p_value: number | null;
+  p_comment: string | null;
 };
 
 export type Database = {
@@ -292,7 +692,10 @@ export type Database = {
         Omit<ProfileRow, 'role' | 'email_verified_at' | 'created_at' | 'updated_at'> &
           Partial<Pick<ProfileRow, 'role' | 'email_verified_at'>>,
         Partial<
-          Pick<ProfileRow, 'first_name' | 'last_name' | 'gender' | 'phone' | 'email_verified_at'>
+          Pick<
+            ProfileRow,
+            'first_name' | 'last_name' | 'gender' | 'phone' | 'email' | 'email_verified_at'
+          >
         >
       >;
       email_otps: Table<
@@ -306,8 +709,8 @@ export type Database = {
         Partial<Pick<ContactMessageRow, 'email_sent'>>
       >;
       // MW_002: written only through create_company_registration(); read by the backend.
-      companies: Table<CompanyRow, never, Partial<Pick<CompanyRow, 'offer_submission'>>>;
-      company_documents: Table<CompanyDocumentRow, never, never>;
+      companies: Table<CompanyRow, never, Partial<CompanyRow>>;
+      company_documents: Writable<CompanyDocumentRow>;
       company_services: Table<
         Record<string, unknown> & {
           company_id: string;
@@ -356,6 +759,40 @@ export type Database = {
       offers: Table<OfferRow, never, Partial<Pick<OfferRow, 'client_seen_at'>>>;
       inquiries: Table<InquiryRow, never, never>;
       activity_events: Table<ActivityEventRow, never, never>;
+      // MW_006
+      company_members: Writable<CompanyMemberRow>;
+      company_invitations: Writable<CompanyInvitationRow>;
+      company_service_changes: Writable<ServiceChangeRow>;
+      company_domestic_regions: Table<{ company_id: string; region_id: string }, never, never>;
+      shipment_milestones: Table<MilestoneRow, never, never>;
+      shipment_updates: Table<ShipmentUpdateRow, never, never>;
+      shipment_documents: Writable<ShipmentDocumentRow>;
+      reviews: Table<ReviewRow, never, Partial<Pick<ReviewRow, 'company_seen_at'>>>;
+      review_reports: Table<
+        {
+          id: number;
+          review_id: string;
+          company_id: string;
+          member_id: string | null;
+          reason: string | null;
+          created_at: Timestamp;
+        },
+        never,
+        never
+      >;
+      notifications: Table<NotificationRow, never, Partial<Pick<NotificationRow, 'read_at'>>>;
+      notification_preferences: Writable<NotificationPreferenceRow>;
+      member_preferences: Writable<MemberPreferencesRow>;
+      quick_replies: Writable<QuickReplyRow>;
+      email_outbox: Writable<EmailOutboxRow>;
+      support_tickets: Writable<SupportTicketRow>;
+      support_messages: Table<SupportMessageRow, never, never>;
+      login_history: Writable<LoginHistoryRow>;
+      email_change_requests: Writable<EmailChangeRequestRow>;
+      audit_log: Writable<AuditLogRow>;
+      billing_profiles: Writable<BillingProfileRow>;
+      invoices: Table<InvoiceRow, never, never>;
+      payment_webhook_events: Writable<PaymentWebhookEventRow>;
     };
     Views: {
       unmatched_orders: {
@@ -468,16 +905,26 @@ export type Database = {
       revoke_user_sessions: { Args: { p_user_id: string }; Returns: number };
       // MW_005 (each raises its ErrorCode as the message, see services/marketplace.ts)
       submit_offer: {
-        Args: OfferAmounts & { p_company: string; p_reference: string; p_template: OfferTemplate };
+        Args: OfferAmounts & {
+          p_company: string;
+          p_member: string;
+          p_reference: string;
+          p_template: OfferTemplate;
+        };
         /** the new offer id */
         Returns: string;
       };
       update_offer: {
-        Args: OfferAmounts & { p_company: string; p_offer: string };
+        Args: OfferAmounts & { p_company: string; p_member: string; p_offer: string };
         Returns: undefined;
       };
       accept_offer: {
-        Args: { p_customer: string; p_reference: string; p_offer: string };
+        Args: {
+          p_customer: string;
+          p_reference: string;
+          p_offer: string;
+          p_require_payment?: boolean;
+        };
         Returns: OrderStatus;
       };
       reject_offer: {
@@ -488,7 +935,10 @@ export type Database = {
         Args: { p_customer: string; p_reference: string; p_reason: string };
         Returns: OrderStatus;
       };
-      mark_delivered: { Args: { p_company: string; p_offer: string }; Returns: OrderStatus };
+      mark_delivered: {
+        Args: { p_company: string; p_member: string; p_offer: string };
+        Returns: OrderStatus;
+      };
       confirm_receipt: { Args: { p_customer: string; p_reference: string }; Returns: OrderStatus };
       complete_overdue_orders: { Args: { p_limit?: number }; Returns: number };
       ask_inquiry: {
@@ -497,16 +947,175 @@ export type Database = {
         Returns: string;
       };
       reply_inquiry: {
-        Args: { p_company: string; p_inquiry: string; p_reply: string };
+        Args: {
+          p_company: string;
+          p_member: string;
+          p_inquiry: string;
+          p_reply: string;
+          p_file: FileArg;
+        };
         Returns: undefined;
       };
       company_requests: {
         Args: { p_company: string; p_reference?: string | null };
         Returns: CompanyRequestRow[];
       };
-      company_dashboard_stats: {
-        Args: { p_company: string; p_range: DashboardRange };
-        Returns: { kpis: CompanyKpis; counts: CompanyCounts };
+      company_dashboard: {
+        Args: { p_company: string; p_member: string; p_range: DashboardRange };
+        Returns: { kpis: CompanyKpis; counts: CompanyCounts; extras: CompanyOverviewExtras };
+      };
+      // MW_006
+      add_company_activity: {
+        Args: {
+          p_company: string;
+          p_type: CompanyEventType;
+          p_actor: string;
+          p_metadata?: Record<string, unknown>;
+        };
+        Returns: undefined;
+      };
+      member_context: { Args: { p_user: string }; Returns: MemberContextRow[] };
+      notify_user: {
+        Args: { p_user: string; p_type: string; p_data?: Record<string, unknown> };
+        Returns: undefined;
+      };
+      accept_invitation: { Args: { p_token_hash: string; p_user: string }; Returns: string };
+      transfer_ownership: {
+        Args: { p_company: string; p_from: string; p_to: string };
+        Returns: undefined;
+      };
+      set_member_status: {
+        Args: { p_company: string; p_actor: string; p_member: string; p_status: MemberStatus };
+        Returns: undefined;
+      };
+      withdraw_offer: {
+        Args: { p_company: string; p_member: string; p_offer: string; p_reason: string | null };
+        Returns: undefined;
+      };
+      expire_offers: { Args: { p_limit?: number }; Returns: number };
+      record_manual_payment: {
+        Args: {
+          p_reference: string;
+          p_amount_minor: number;
+          p_currency: CurrencyCode;
+          p_provider_ref: string;
+          p_note: string | null;
+        };
+        Returns: OrderStatus;
+      };
+      hide_request: {
+        Args: { p_company: string; p_member: string; p_reference: string; p_hidden: boolean };
+        Returns: undefined;
+      };
+      add_shipment_update: {
+        Args: {
+          p_company: string;
+          p_member: string;
+          p_reference: string;
+          p_milestone: string;
+          p_note: string | null;
+          p_visible: boolean;
+          p_tracking: string | null;
+          p_file: FileArg;
+        };
+        Returns: number;
+      };
+      submit_review: { Args: ReviewArgs; Returns: string };
+      update_review: { Args: ReviewArgs; Returns: undefined };
+      reply_review: {
+        Args: { p_company: string; p_member: string; p_review: string; p_text: string };
+        Returns: undefined;
+      };
+      update_review_reply: {
+        Args: { p_company: string; p_member: string; p_review: string; p_text: string };
+        Returns: undefined;
+      };
+      report_review: {
+        Args: { p_company: string; p_member: string; p_review: string; p_reason: string | null };
+        Returns: undefined;
+      };
+      apply_company_services: {
+        Args: {
+          p_company: string;
+          p_activities: CompanyActivity[];
+          p_services: Record<string, unknown>;
+          p_regions: string[];
+        };
+        Returns: undefined;
+      };
+      approve_service_change: { Args: { p_change: string }; Returns: string };
+      approve_company_document: { Args: { p_document: string }; Returns: string };
+      document_expiry_job: {
+        Args: Record<string, never>;
+        Returns: { reminders: number; suspended: number };
+      };
+      deactivate_company: { Args: { p_company: string; p_actor: string }; Returns: undefined };
+      create_support_ticket: {
+        Args: {
+          p_company: string;
+          p_member: string;
+          p_category: SupportCategory;
+          p_subject: string;
+          p_order: string | null;
+          p_body: string;
+          p_file: FileArg;
+        };
+        Returns: string;
+      };
+      add_support_message: {
+        Args: {
+          p_ticket: string;
+          p_author_type: 'company' | 'support';
+          p_author: string | null;
+          p_body: string;
+          p_file?: FileArg;
+          p_status?: SupportStatus | null;
+        };
+        Returns: number;
+      };
+      claim_outbox_batch: { Args: { p_limit?: number }; Returns: EmailOutboxRow[] };
+      finish_outbox: {
+        Args: { p_id: number; p_ok: boolean; p_error?: string | null };
+        Returns: undefined;
+      };
+      queue_daily_summaries: { Args: Record<string, never>; Returns: number };
+      expire_invitations: { Args: Record<string, never>; Returns: number };
+      list_user_sessions: { Args: { p_user: string }; Returns: SessionRow[] };
+      revoke_session: { Args: { p_user: string; p_session: string }; Returns: boolean };
+      revoke_other_sessions: { Args: { p_user: string; p_keep: string | null }; Returns: number };
+      company_request_page: {
+        Args: {
+          p_company: string;
+          p_search: string | null;
+          p_service: string | null;
+          p_mode: string | null;
+          p_from: string | null;
+          p_to: string | null;
+          p_unviewed: boolean;
+          p_hidden: boolean;
+          p_oldest: boolean;
+          p_offset: number;
+          p_limit: number;
+        };
+        Returns: { items: CompanyRequest[]; total: number; hiddenCount: number };
+      };
+      company_competitors: { Args: { p_company: string }; Returns: CompetitorRowRaw[] };
+      company_competitor_offers: {
+        Args: { p_company: string; p_reference: string };
+        Returns: CompetitorOffersRaw;
+      };
+      company_shipments: {
+        Args: { p_company: string; p_reference?: string | null };
+        Returns: CompanyShipmentRow[];
+      };
+      company_review_summary: { Args: { p_company: string }; Returns: ReviewsSummary };
+      company_report: {
+        Args: { p_company: string; p_type: ReportType; p_from: string; p_to: string };
+        Returns: unknown;
+      };
+      directory_companies: {
+        Args: { p_company?: string | null };
+        Returns: DirectoryCompanyRaw[];
       };
       customer_orders: {
         Args: {
