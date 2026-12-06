@@ -90,20 +90,23 @@ export type CompanyProfile = CompanyCard & {
   /** Empty with `allGovernorates` = covers all of Egypt. */
   coveredGovernorates: Governorate[];
   allGovernorates: boolean;
-  /** True only if this company completed an order for the customer (spec B5). */
-  canRate: boolean;
-  myRating: number | null;
 };
+
+/**
+ * GET /api/companies/:id/reviews?sort= (MW_006 §6.2: real reviews from completed orders; a
+ * rating is given from the order, never from the profile).
+ */
+export const REVIEW_SORTS = ['newest', 'highest'] as const;
+export type ReviewSort = (typeof REVIEW_SORTS)[number];
 
 export type Review = {
   id: string;
+  /** "Sara A.": never the client's full name. */
   author: string;
   rating: number;
+  /** The comment, then the company's public reply ("— …") if any. */
   comment: string;
   createdAt: string;
-  likes: number;
-  dislikes: number;
-  myReaction: 'like' | 'dislike' | null;
 };
 
 // ── notifications ──────────────────────────────────────────────────────────

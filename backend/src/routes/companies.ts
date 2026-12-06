@@ -1,5 +1,10 @@
 import { Router } from 'express';
-import { COMPANY_CATEGORIES, COMPANY_SORTS, companyRegistrationSchema } from '@mirhalgo/shared';
+import {
+  COMPANY_CATEGORIES,
+  COMPANY_SORTS,
+  REVIEW_SORTS,
+  companyRegistrationSchema,
+} from '@mirhalgo/shared';
 import { z } from 'zod';
 import { respond } from '../middleware/asyncHandler.js';
 import { companyRegisterLimit } from '../middleware/rateLimit.js';
@@ -56,13 +61,11 @@ companiesRouter.get(
   }),
 );
 
+const reviewsQuery = z.object({ sort: z.enum(REVIEW_SORTS).optional() });
+
 companiesRouter.get(
   '/:id/reviews',
   requireCustomer,
-  respond((req) =>
-    listDirectoryReviews(
-      String(req.params.id ?? ''),
-      typeof req.query.sort === 'string' ? req.query.sort : undefined,
-    ),
-  ),
+  validateQuery(reviewsQuery),
+  respond((req) => listDirectoryReviews(String(req.params.id ?? ''), req.res!.locals.query.sort)),
 );

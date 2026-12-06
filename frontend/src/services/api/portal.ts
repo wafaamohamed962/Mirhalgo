@@ -15,7 +15,7 @@ import type {
   NotificationPrefs,
   ProfileInput,
   Review,
-  ReviewInput,
+  ReviewSort,
   SecurityOverview,
   ServiceType,
   Ticket,
@@ -31,7 +31,8 @@ import { ownProfile, type Identity } from './ownProfile';
  * contract of the future real API (types in @mirhalgo/shared/portal). Today MSW answers
  * these requests (src/mocks), except the parts that are already real: the user's own identity
  * (getMe / updateProfile: the profiles row) and, since MW_003 B2, the New Request summary
- * (balance + drafts, GET /me/summary) and, since MW_005, My Orders (services/api/orders.ts).
+ * (balance + drafts, GET /me/summary), since MW_005, My Orders (services/api/orders.ts), and
+ * since MW_006, the companies directory and the notifications.
  */
 
 const get = <T>(path: `/${string}`) => apiRequest<T>('GET', path, { auth: true });
@@ -56,8 +57,13 @@ const withAvatar = async (
   return { ...who, avatarUrl: avatar };
 };
 
+/** Empty values are left out (the API validates every parameter it receives). */
 const query = (params: Record<string, string | number>) =>
-  new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)])).toString();
+  new URLSearchParams(
+    Object.entries(params)
+      .filter(([, v]) => v !== '')
+      .map(([k, v]) => [k, String(v)]),
+  ).toString();
 
 export const portalApi = {
   // profile & quota
@@ -76,20 +82,20 @@ export const portalApi = {
   getSummary: () => get<MeSummary>('/me/summary'),
   discardRequestDraft: (service: ServiceType) => ordersApi.discardDraft(service),
 
-  // companies
-  listCompanies: (params: { search: string; category: CompanyCategory | ''; sort: CompanySort }) =>
-    get<CompanyCard[]>(`/companies?${query(params)}`),
+  // companies directory: the real API since MW_006 §6.2 (ratings come from completed orders,
+  // ordersApi.submitReview)
+  listCompanies: ({
+    search,
+    category,
+    sort,
+  }: {
+    search: string;
+    category: CompanyCategory | '';
+    sort: CompanySort;
+  }) => get<CompanyCard[]>(`/companies?${query({ q: search.trim(), category, sort })}`),
   getCompany: (id: string) => get<CompanyProfile>(`/companies/${encodeURIComponent(id)}`),
-  listReviews: (id: string, sort: 'newest' | 'top') =>
+  listReviews: (id: string, sort: ReviewSort) =>
     get<Review[]>(`/companies/${encodeURIComponent(id)}/reviews?${query({ sort })}`),
-  rateCompany: (id: string, input: ReviewInput) =>
-    send<CompanyProfile>('POST', `/companies/${encodeURIComponent(id)}/reviews`, input),
-  reactToReview: (companyId: string, reviewId: string, reaction: 'like' | 'dislike' | null) =>
-    send<Review>(
-      'POST',
-      `/companies/${encodeURIComponent(companyId)}/reviews/${reviewId}/reaction`,
-      { reaction },
-    ),
 
   // notifications
   listNotifications: () => get<AppNotification[]>('/notifications'),

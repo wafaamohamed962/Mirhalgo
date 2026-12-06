@@ -12,8 +12,6 @@ export function createMockDb() {
     // only for the (still mocked) Account › Requests balance page; the New Request page reads
     // the real balance from GET /me/summary (MW_003 B2)
     attempts: { remaining: fixtures.attemptsRemaining, total: fixtures.ATTEMPTS_TOTAL },
-    companies: copy(fixtures.companies),
-    reviews: copy(fixtures.reviews),
     notifications: copy(fixtures.notifications),
     prefs: copy(fixtures.notificationPrefs),
     sessions: copy(fixtures.sessions),

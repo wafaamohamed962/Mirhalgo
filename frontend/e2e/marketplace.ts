@@ -3,6 +3,11 @@ import { getResponse, type RequestHandler } from 'msw';
 import { createFakeCompanyApi } from '../test/company/fakeCompanyApi';
 import { createOrdersApi, seedDemoOrders, type FakeOrder } from '../test/portal/fakeOrders';
 import { createNotificationsApi, fakeNotificationRows } from '../test/portal/fakeNotifications';
+import {
+  createDirectoryApi,
+  fakeDirectoryCompanies,
+  fakeDirectoryReviews,
+} from '../test/portal/fakeDirectory';
 
 /*
  * MW_005: the real marketplace API in the browser tests. The same fakes as the unit tests
@@ -35,14 +40,19 @@ async function serve(page: Page, handlers: RequestHandler[]) {
 }
 
 /**
- * The client's My Orders with the 12 demo orders (MG1001 … MG1012) and their notifications
- * (MW_006 §9: 3 unread). Returns the live orders.
+ * The client's My Orders with the 12 demo orders (MG1001 … MG1012), their notifications
+ * (MW_006 §9: 3 unread) and the companies directory (MW_006 §6.2). Returns the live orders.
  */
 export async function mockOrdersApi(page: Page) {
   const orders: Record<string, FakeOrder> = {};
   seedDemoOrders(orders);
   const notifications = { rows: fakeNotificationRows() };
-  await serve(page, [...createOrdersApi(orders), ...createNotificationsApi(notifications)]);
+  const directory = { companies: fakeDirectoryCompanies(), reviews: fakeDirectoryReviews() };
+  await serve(page, [
+    ...createOrdersApi(orders),
+    ...createNotificationsApi(notifications),
+    ...createDirectoryApi(directory),
+  ]);
   return orders;
 }
 

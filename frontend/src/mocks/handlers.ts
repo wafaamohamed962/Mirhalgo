@@ -1,5 +1,5 @@
 import { delay, http, HttpResponse, type JsonBodyType } from 'msw';
-import type { ApiError, CompanyProfile, ErrorCode, NotificationEvent } from '@mirhalgo/shared';
+import type { ApiError, ErrorCode, NotificationEvent } from '@mirhalgo/shared';
 import type { MockDb } from './db';
 
 /*
@@ -24,23 +24,11 @@ const omit = <T extends object, K extends keyof T>(value: T, keys: readonly K[])
     K
   >;
 
-const card = (company: CompanyProfile) =>
-  omit(company, [
-    'about',
-    'yearsInBusiness',
-    'services',
-    'coveredGovernorates',
-    'allGovernorates',
-    'canRate',
-    'myRating',
-  ]);
-
 export function createHandlers(db: MockDb, { latency = 400 }: { latency?: number } = {}) {
   /** Realistic latency (spec B2), skipped in unit tests. */
   const wait = () => (latency ? delay(latency) : Promise.resolve());
   const api = (path: string) => `*/api${path}`;
   const body = async <T>(request: Request) => (await request.json().catch(() => ({}))) as T;
-  const findCompany = (companyId: string) => db.companies.find((c) => c.id === companyId);
 
   return [
     // ── profile & quota ─────────────────────────────────────────────────────
@@ -73,70 +61,8 @@ export function createHandlers(db: MockDb, { latency = 400 }: { latency?: number
     // GET /me/summary and the drafts are the real API (MW_003 B2/B3): not mocked, they pass
     // through to the server.
 
-    // ── companies ──────────────────────────────────────────────────────────
-    http.get(api('/companies'), async ({ request }) => {
-      await wait();
-      const params = new URL(request.url).searchParams;
-      const search = (params.get('search') ?? '').trim().toLowerCase();
-      const category = params.get('category');
-      const sort = params.get('sort');
-      const list = db.companies
-        .filter((c) => !search || c.name.toLowerCase().includes(search))
-        .filter((c) => !category || c.categories.includes(category as never))
-        .sort((a, b) => {
-          if (sort === 'name') return a.name.localeCompare(b.name);
-          if (sort === 'most_completed') return b.completedOrders - a.completedOrders;
-          return b.rating - a.rating;
-        });
-      return ok(list.map(card));
-    }),
-    http.get(api('/companies/:id'), async ({ params }) => {
-      await wait();
-      const company = findCompany(String(params.id));
-      return company ? ok(company) : fail(404, 'NOT_FOUND');
-    }),
-    http.get(api('/companies/:id/reviews'), async ({ params, request }) => {
-      await wait();
-      const list = [...(db.reviews[String(params.id)] ?? [])];
-      const top = new URL(request.url).searchParams.get('sort') === 'top';
-      list.sort((a, b) => (top ? b.likes - a.likes : b.createdAt.localeCompare(a.createdAt)));
-      return ok(list);
-    }),
-    http.post(api('/companies/:id/reviews'), async ({ params, request }) => {
-      await wait();
-      const company = findCompany(String(params.id));
-      if (!company) return fail(404, 'NOT_FOUND');
-      if (!company.canRate) return fail(403, 'VALIDATION_ERROR');
-      const { rating, comment } = await body<{ rating: number; comment?: string }>(request);
-      const list = (db.reviews[company.id] ??= []);
-      list.unshift({
-        id: id('r'),
-        author: `${db.me.firstName} ${db.me.lastName.slice(0, 1)}.`,
-        rating,
-        comment: comment ?? '',
-        createdAt: now(),
-        likes: 0,
-        dislikes: 0,
-        myReaction: null,
-      });
-      const total = company.rating * company.reviewsCount + rating;
-      company.reviewsCount += 1;
-      company.rating = Math.round((total / company.reviewsCount) * 10) / 10;
-      company.myRating = rating;
-      return ok(company);
-    }),
-    http.post(api('/companies/:id/reviews/:reviewId/reaction'), async ({ params, request }) => {
-      await wait();
-      const review = db.reviews[String(params.id)]?.find((r) => r.id === params.reviewId);
-      if (!review) return fail(404, 'NOT_FOUND');
-      const { reaction } = await body<{ reaction: 'like' | 'dislike' | null }>(request);
-      if (review.myReaction === 'like') review.likes -= 1;
-      if (review.myReaction === 'dislike') review.dislikes -= 1;
-      if (reaction === 'like') review.likes += 1;
-      if (reaction === 'dislike') review.dislikes += 1;
-      review.myReaction = reaction;
-      return ok(review);
-    }),
+    // the companies directory and its reviews: the real API since MW_006 §6.2 (a rating
+    // comes only from a completed order: POST /api/orders/:ref/review)
 
     // notifications: the real API since MW_006 (GET /api/notifications, POST /read)
 

@@ -377,18 +377,21 @@ describe('companies (B5)', () => {
     expect(main().queryByRole('radio')).not.toBeInTheDocument();
   });
 
-  it('the profile lists the reviews, newest first, without likes', async () => {
+  it('the profile lists the real reviews: newest first or highest rated, with the reply', async () => {
+    const user = userEvent.setup();
     renderPortal('/app/companies/co_nile');
     const reviews = within(
       (await main().findByRole('heading', { name: 'Reviews' })).closest('section')!,
     );
-    const articles = await reviews.findAllByRole('article');
-    expect(articles.map((a) => a.querySelector('p')!.textContent)).toEqual([
-      'أحمد م.',
-      'Sara K.',
-      'محمود ع.',
-    ]);
+    const authors = () =>
+      reviews.getAllByRole('article').map((a) => a.querySelector('p')!.textContent);
+    await reviews.findAllByRole('article');
+    expect(authors()).toEqual(['أحمد م.', 'Sara K.', 'محمود ع.']);
+    expect(reviews.getByText(/— Thank you, Sara\./)).toBeInTheDocument(); // the company's reply
     expect(main().queryByRole('button', { name: /Helpful/ })).not.toBeInTheDocument();
+
+    await user.selectOptions(reviews.getByLabelText('Sort reviews'), 'highest');
+    await waitFor(() => expect(authors()).toEqual(['Sara K.', 'أحمد م.', 'محمود ع.']));
   });
 });
 

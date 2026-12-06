@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Lock } from 'lucide-react';
-import type { Review } from '@mirhalgo/shared';
+import { REVIEW_SORTS, type Review, type ReviewSort } from '@mirhalgo/shared';
 import {
   Avatar,
   BackButton,
@@ -43,7 +43,8 @@ function ReviewItem({ review }: { review: Review }) {
         <p className="text-caption text-muted">{formatDate(review.createdAt)}</p>
       </div>
       {review.comment && (
-        <p dir="auto" className="text-body">
+        // the company's reply follows the comment on its own line
+        <p dir="auto" className="whitespace-pre-line text-body">
           {review.comment}
         </p>
       )}
@@ -53,7 +54,7 @@ function ReviewItem({ review }: { review: Review }) {
 
 function Reviews({ companyId }: { companyId: string }) {
   const { t } = useTranslation();
-  const [sort, setSort] = useState<'newest' | 'top'>('newest');
+  const [sort, setSort] = useState<ReviewSort>('newest');
   const reviews = useReviews(companyId, sort);
   return (
     <section className="flex flex-col gap-3 rounded-lg bg-white p-5 shadow-md">
@@ -63,11 +64,11 @@ function Reviews({ companyId }: { companyId: string }) {
           <Select
             label={t('portal.reviews.sort')}
             value={sort}
-            onChange={(event) => setSort(event.target.value as 'newest' | 'top')}
-            options={[
-              { value: 'newest', label: t('portal.reviews.newest') },
-              { value: 'top', label: t('portal.reviews.top') },
-            ]}
+            onChange={(event) => setSort(event.target.value as ReviewSort)}
+            options={REVIEW_SORTS.map((value) => ({
+              value,
+              label: t(`portal.reviews.${value}`),
+            }))}
           />
         </div>
       </div>

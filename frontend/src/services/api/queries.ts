@@ -7,7 +7,12 @@ import {
 } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import type { ClientOrderListQuery, CompanyCategory, CompanySort } from '@mirhalgo/shared';
+import type {
+  ClientOrderListQuery,
+  CompanyCategory,
+  CompanySort,
+  ReviewSort,
+} from '@mirhalgo/shared';
 import { ApiRequestError, errorKey } from '../../lib/apiClient';
 import { ordersApi } from './orders';
 import { portalApi } from './portal';
@@ -87,7 +92,7 @@ export const useCompanies = (params: {
   });
 export const useCompany = (id: string) =>
   useQuery({ queryKey: keys.company(id), queryFn: () => portalApi.getCompany(id) });
-export const useReviews = (id: string, sort: 'newest' | 'top') =>
+export const useReviews = (id: string, sort: ReviewSort) =>
   useQuery({ queryKey: keys.reviews(id, sort), queryFn: () => portalApi.listReviews(id, sort) });
 
 export const useNotifications = () =>

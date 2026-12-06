@@ -6,6 +6,7 @@ import {
   type CompanySort,
   type Governorate,
   type Review,
+  type ReviewSort,
 } from '@mirhalgo/shared';
 import type { DirectoryCompanyRaw } from '../types/database.js';
 import { notFound, rpc } from './marketplace.js';
@@ -129,27 +130,24 @@ export async function getDirectoryCompany(id: string, lang: 'ar' | 'en'): Promis
     services: services(raw),
     coveredGovernorates: regions,
     allGovernorates: Boolean(raw.domesticAllRegions),
-    // ratings come only from completed orders now (MW_006 §6.2)
-    canRate: false,
-    myRating: null,
   };
 }
 
-/** GET /api/companies/:id/reviews?sort= (customers). */
-export async function listDirectoryReviews(id: string, sort?: string): Promise<Review[]> {
+/** GET /api/companies/:id/reviews?sort=newest|highest (customers). Newest first by default. */
+export async function listDirectoryReviews(
+  id: string,
+  sort: ReviewSort = 'newest',
+): Promise<Review[]> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) throw notFound();
-  const reviews = await publicReviews(id);
+  const reviews = await publicReviews(id); // newest first
   const items = reviews.map((r) => ({
     id: r.id,
     author: r.clientName,
     rating: r.overall,
     comment: [r.comment, r.reply ? `— ${r.reply.text}` : null].filter(Boolean).join('\n'),
     createdAt: r.createdAt,
-    likes: 0,
-    dislikes: 0,
-    myReaction: null,
   }));
+  // a stable sort keeps the newest first among equal ratings
   if (sort === 'highest') items.sort((a, b) => b.rating - a.rating);
-  if (sort === 'lowest') items.sort((a, b) => a.rating - b.rating);
   return items;
 }

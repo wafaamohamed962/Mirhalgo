@@ -22,7 +22,6 @@ const required = () => ({ errorMap: () => ({ message: 'validation.required' }) }
 export const PORTAL_LIMITS = {
   reason: { min: 1, max: 500 },
   question: { min: 5, max: 1000 },
-  review: { min: 1, max: 500 },
   ticketSubject: { min: 3, max: 120 },
   ticketMessage: { min: 10, max: 2000 },
   addressLabel: { min: 2, max: 40 },
@@ -77,20 +76,7 @@ export const questionSchema = z.object({
   question: textSchema(PORTAL_LIMITS.question, 'validation.questionLength', { multiline: true }),
 });
 
-export const RATING_MIN = 1;
-export const RATING_MAX = 5;
-
-export const reviewSchema = z.object({
-  rating: z
-    .number({ invalid_type_error: 'validation.rating', required_error: 'validation.rating' })
-    .int()
-    .min(RATING_MIN, 'validation.rating')
-    .max(RATING_MAX, 'validation.rating'),
-  comment: optional(
-    textSchema(PORTAL_LIMITS.review, 'validation.reviewLength', { multiline: true }),
-  ),
-});
-export type ReviewInput = z.infer<typeof reviewSchema>;
+// A rating comes only from a completed order since MW_006 §6.1: orderReviewSchema (reviews.ts).
 
 /** The attachment travels as a file; its size/type are checked with checkFile('tax_card' rules). */
 export const ticketSchema = z.object({

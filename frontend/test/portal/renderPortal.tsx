@@ -22,6 +22,13 @@ import RequestFormPage from '../../src/features/requests/RequestFormPage';
 import RequestSuccessPage from '../../src/features/requests/RequestSuccessPage';
 import { createMockDb, type MockDb } from '../../src/mocks/db';
 import { referenceResponse } from '../referenceFixtures';
+import { createHandlers } from '../../src/mocks/handlers';
+import {
+  createDirectoryApi,
+  fakeDirectoryCompanies,
+  fakeDirectoryReviews,
+  type FakeDirectory,
+} from './fakeDirectory';
 import { createOrdersApi, fakeOrder, type FakeOrder } from './fakeOrders';
 import {
   createNotificationsApi,
@@ -31,7 +38,8 @@ import {
 
 /** The real notifications API of the current test (MW_006). */
 export const notificationsState: FakeNotifications = { rows: [] };
-import { createHandlers } from '../../src/mocks/handlers';
+/** The real companies directory of the current test (MW_006 §6.2). */
+export const directoryState: FakeDirectory = { companies: [], reviews: {} };
 
 /** One MSW server for the portal tests; each test gets a fresh mock db (see resetPortalDb). */
 export const server = setupServer();
@@ -161,11 +169,14 @@ export function resetPortalDb() {
     ],
   };
   notificationsState.rows = fakeNotificationRows();
+  directoryState.companies = fakeDirectoryCompanies();
+  directoryState.reviews = fakeDirectoryReviews();
   server.resetHandlers(
     ...supabaseHandlers,
     ...realApiHandlers,
     ...createOrdersApi(orderRecords),
     ...createNotificationsApi(notificationsState),
+    ...createDirectoryApi(directoryState),
     ...createHandlers(db, { latency: 0 }),
   );
 }

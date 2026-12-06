@@ -256,19 +256,11 @@
       "title": "Reviews",
       "sort": "Sort reviews",
       "newest": "Newest",
-      "top": "Most helpful",
-      "empty": "No reviews yet.",
-      "likeCount": "Helpful ({{count}})",
-      "dislikeCount": "Not helpful ({{count}})"
+      "highest": "Highest rated",
+      "empty": "No reviews yet."
     },
     "rate": {
       "title": "Rate this company",
-      "locked": "You can rate a company after it completes an order for you.",
-      "stars": "Your rating",
-      "comment": "Comment (optional)",
-      "submit": "Submit rating",
-      "thanks": "Thank you for your rating!",
-      "done": "You rated this company {{rating}} / 5. Thank you!",
       "fromOrders": "You can rate a company from My Orders after it completes an order for you."
     },
     "account": {
