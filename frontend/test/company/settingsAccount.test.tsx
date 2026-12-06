@@ -171,10 +171,8 @@ describe('preferences and quick replies (§8.10)', { timeout: 20_000 }, () => {
     expect(currency).toHaveValue('EGP');
     await user.selectOptions(currency, 'USD');
     const validity = main().getByLabelText(/Default offer validity/);
-    // select the "7" and type over it. Clearing first does not work: the field clamps on every
-    // keystroke, so "" becomes 1 and typing 14 gives 114 → 60 (reported, not changed here)
-    await user.tripleClick(validity);
-    await user.keyboard('14');
+    await user.clear(validity);
+    await user.type(validity, '14');
     expect(validity).toHaveValue(14);
     await user.click(main().getByRole('button', { name: 'Save' }));
     await waitFor(() =>
@@ -184,6 +182,28 @@ describe('preferences and quick replies (§8.10)', { timeout: 20_000 }, () => {
         defaultValidityDays: 14,
       }),
     );
+  });
+
+  it('offer validity: clamped to 1–60 on blur and on save, empty falls back', async () => {
+    const user = userEvent.setup();
+    renderCompany('/company/settings/preferences');
+    const validity = await main().findByLabelText(/Default offer validity/);
+    // empty while typing, then back to the last valid value on blur
+    await user.clear(validity);
+    expect(validity).toHaveValue(null);
+    await user.tab();
+    expect(validity).toHaveValue(7);
+    // over the maximum → 60 on blur
+    await user.clear(validity);
+    await user.type(validity, '99');
+    expect(validity).toHaveValue(99);
+    await user.tab();
+    expect(validity).toHaveValue(60);
+    // below the minimum, saved without a blur → 1
+    await user.clear(validity);
+    await user.type(validity, '0');
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(fakeApi().state.preferences?.defaultValidityDays).toBe(1));
   });
 
   it('quick replies: a template needs a title and 10 characters; added and removed', async () => {

@@ -482,14 +482,30 @@ export function PreferencesTab() {
   );
 }
 
+/** The typed validity as whole days in 1–60; empty or not a number → `fallback`. */
+function clampValidityDays(text: string, fallback: number): number {
+  const days = Number(text);
+  if (!text.trim() || !Number.isFinite(days)) return fallback;
+  return Math.min(OFFER_VALIDITY.maxDays, Math.max(1, Math.round(days)));
+}
+
 function PreferencesForm({ data }: { data: PreferencesSettings }) {
   const { t } = useTranslation();
   const [value, setValue] = useState(data);
+  // typed freely (it can be empty while editing); clamped on blur and on save
+  const [validityText, setValidityText] = useState(String(data.preferences.defaultValidityDays));
   const save = useSave(companyApi.updatePreferences);
-  const dirty = JSON.stringify(value) !== JSON.stringify(data);
-  const p = value.preferences;
+  const p = {
+    ...value.preferences,
+    defaultValidityDays: clampValidityDays(validityText, value.preferences.defaultValidityDays),
+  };
+  const dirty = JSON.stringify({ ...value, preferences: p }) !== JSON.stringify(data);
   const setPref = (patch: Partial<typeof p>) =>
     setValue((v) => ({ ...v, preferences: { ...v.preferences, ...patch } }));
+  const commitValidity = () => {
+    setPref({ defaultValidityDays: p.defaultValidityDays });
+    setValidityText(String(p.defaultValidityDays));
+  };
   const replies = value.quickReplies;
   const setReply = (i: number, patch: Partial<(typeof replies)[number]>) =>
     setValue((v) => ({
@@ -506,6 +522,7 @@ function PreferencesForm({ data }: { data: PreferencesSettings }) {
         className="flex flex-col gap-5"
         onSubmit={(e) => {
           e.preventDefault();
+          commitValidity();
           if (!invalid)
             save.mutate({
               preferences: p,
@@ -537,15 +554,9 @@ function PreferencesForm({ data }: { data: PreferencesSettings }) {
             max={OFFER_VALIDITY.maxDays}
             label={t('companyPortal.settings.preferences.validity')}
             hint={t('companyPortal.settings.preferences.validityHint')}
-            value={p.defaultValidityDays}
-            onChange={(e) =>
-              setPref({
-                defaultValidityDays: Math.min(
-                  OFFER_VALIDITY.maxDays,
-                  Math.max(1, Number(e.target.value) || 1),
-                ),
-              })
-            }
+            value={validityText}
+            onChange={(e) => setValidityText(e.target.value)}
+            onBlur={commitValidity}
           />
         </div>
         <fieldset className="flex flex-col gap-3">
