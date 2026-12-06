@@ -542,10 +542,7 @@ export function createFakeCompanyApi(now = Date.now()) {
         },
       ),
     ),
-    http.get(
-      '*/api/notifications',
-      route(() => ok({ items: [], unread: 0, nextCursor: null })),
-    ),
+    // GET /api/notifications: fakeNotifications.ts
 
     http.get(
       api('/requests/:id'),
