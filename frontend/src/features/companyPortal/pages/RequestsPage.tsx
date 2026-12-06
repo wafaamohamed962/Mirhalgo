@@ -37,7 +37,8 @@ import { useHideRequest } from '../useHideRequest';
 
 /*
  * Available requests (MW_004 spec B4, MW_005 §5): open orders matched to this company, newest
- * first, searchable by order id or service. "New" until the company opens one (server side).
+ * first, searchable by order id (service and mode are filters, MW_006 §2.1). "New" until the
+ * company opens one (server side).
  * Details and the offer form are modals whose state is in the URL (?order=, ?offer=new).
  */
 
