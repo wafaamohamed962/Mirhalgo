@@ -31,6 +31,7 @@ import {
   type OfferTotal,
   type Order,
   type OrderStatus,
+  type MemberPreferences,
 } from '@mirhalgo/shared';
 import { claims, companyRoute, fail, ok } from './fakeKit';
 import { COMPANIES, SELF_ID, buildFixtures } from './fixtures';
@@ -203,6 +204,12 @@ function buildState(now: number) {
     hidden: new Set<string>(),
     hideOffers: false,
     quickReplies: [] as Array<{ id: string; title: string; text: string }>,
+    /** The member's preferences (PATCH: fakeSettings.ts). */
+    preferences: {
+      language: 'ar',
+      defaultCurrency: 'EGP',
+      defaultValidityDays: 7,
+    } as MemberPreferences,
     orders,
     offers,
     inquiries,
@@ -465,7 +472,7 @@ export function createFakeCompanyApi(now = Date.now()) {
       api('/settings/preferences'),
       route(() =>
         ok({
-          preferences: { language: 'ar', defaultCurrency: 'EGP', defaultValidityDays: 7 },
+          preferences: state.preferences,
           quickReplies: state.quickReplies,
         }),
       ),
