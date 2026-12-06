@@ -37,6 +37,9 @@ describe('shipments list (§4.1)', { timeout: 20_000 }, () => {
     const router = renderCompany('/company/shipments');
     const active = await main().findByRole('link', { name: 'MG1015' });
     const card = within(active.closest('li')!);
+    // the page subtitle is its own text, not the note field label
+    expect(main().getByText(/post progress updates and documents/)).toBeInTheDocument();
+    expect(main().queryByText('Note (optional)')).not.toBeInTheDocument();
     expect(card.getByText('سارة محمود')).toBeInTheDocument();
     // the milestone name comes from the shipment_milestones reference table
     expect(await card.findByText('Order placed')).toBeInTheDocument();
@@ -158,31 +161,26 @@ describe('shipment details (§4.2)', { timeout: 20_000 }, () => {
     expect(options).toEqual(['Arrived in Egypt', 'Customs cleared', 'Out for delivery']);
   });
 
-  // KNOWN BUG (ShipmentDetailsPage AddUpdate): the milestone select keeps its first value in
-  // useState after the list of next steps changes, so the second update re-sends the milestone
-  // just added and gets 409 MILESTONE_NOT_FORWARD. `it.fails` turns red once it is fixed.
-  it.fails(
-    'two updates in a row: the second uses the next milestone, not the one just added',
-    async () => {
-      const user = userEvent.setup();
-      renderCompany('/company/shipments/MG1015');
-      const progress = await section('Progress');
-      await user.click(progress.getByRole('button', { name: 'Add update' }));
-      expect(await screen.findByText('Update added.')).toBeInTheDocument();
-      await waitFor(() =>
-        expect(shipments().helpers.details('MG1015').updates.at(-1)?.milestone).toBe(
-          'received_warehouse',
-        ),
-      );
-      await user.click(progress.getByRole('button', { name: 'Add update' }));
-      await waitFor(() =>
-        expect(shipments().helpers.details('MG1015').updates.at(-1)?.milestone).toBe(
-          'departed_china',
-        ),
-      );
-      expect(screen.queryByText('Milestones only move forward.')).not.toBeInTheDocument();
-    },
-  );
+  // regression: the select used to keep the milestone just added (409 MILESTONE_NOT_FORWARD)
+  it('two updates in a row: the second uses the next milestone, not the one just added', async () => {
+    const user = userEvent.setup();
+    renderCompany('/company/shipments/MG1015');
+    const progress = await section('Progress');
+    await user.click(progress.getByRole('button', { name: 'Add update' }));
+    expect(await screen.findByText('Update added.')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(shipments().helpers.details('MG1015').updates.at(-1)?.milestone).toBe(
+        'received_warehouse',
+      ),
+    );
+    await user.click(progress.getByRole('button', { name: 'Add update' }));
+    await waitFor(() =>
+      expect(shipments().helpers.details('MG1015').updates.at(-1)?.milestone).toBe(
+        'departed_china',
+      ),
+    );
+    expect(screen.queryByText('Milestones only move forward.')).not.toBeInTheDocument();
+  });
 
   it('documents: internal by default, or shared with the client', async () => {
     const user = userEvent.setup();

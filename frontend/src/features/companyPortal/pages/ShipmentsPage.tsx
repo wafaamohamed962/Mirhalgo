@@ -120,7 +120,7 @@ export default function ShipmentsPage() {
     <>
       <CompanyPageHeader
         title={t('companyPortal.nav.shipments')}
-        note={t('companyPortal.shipments.note')}
+        note={t('companyPortal.shipments.intro')}
       />
       <div className="flex flex-col gap-5">
         <Tabs

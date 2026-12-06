@@ -134,7 +134,9 @@ function AddUpdate({ shipment }: { shipment: ShipmentDetails }) {
   const next = shipment.milestones.filter(
     (m) => m.position > lastPosition && m.code !== SHIPMENT_RULES.finalMilestone,
   );
-  const [milestone, setMilestone] = useState(next[0]?.code ?? '');
+  const [picked, setPicked] = useState(next[0]?.code ?? '');
+  // after an update the next steps move on: a choice no longer offered falls back to the first
+  const milestone = next.some((m) => m.code === picked) ? picked : (next[0]?.code ?? '');
   const [note, setNote] = useState('');
   const [visible, setVisible] = useState(true);
   const [tracking, setTracking] = useState(shipment.trackingReference ?? '');
@@ -179,7 +181,7 @@ function AddUpdate({ shipment }: { shipment: ShipmentDetails }) {
         label={t('companyPortal.shipments.milestone')}
         options={next.map((m) => ({ value: m.code, label: name(m) }))}
         value={milestone}
-        onChange={(e) => setMilestone(e.target.value)}
+        onChange={(e) => setPicked(e.target.value)}
       />
       <Textarea
         label={t('companyPortal.shipments.note')}

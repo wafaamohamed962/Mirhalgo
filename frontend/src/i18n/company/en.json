@@ -714,6 +714,7 @@
       "pendingServiceChange": "Your new activities are pending review and are not used for matching yet."
     },
     "shipments": {
+      "intro": "Accepted orders whose winning offer is ours: post progress updates and documents until the client confirms receipt.",
       "note": "Note (optional)",
       "tabsLabel": "Shipment status",
       "tabs": {
