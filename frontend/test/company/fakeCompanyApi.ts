@@ -1,4 +1,4 @@
-import { http, HttpResponse, type JsonBodyType } from 'msw';
+import { http } from 'msw';
 import type { z } from 'zod';
 import {
   COMPANY_OFFER_FILTERS,
@@ -15,7 +15,6 @@ import {
   offerInputSchema,
   splitClientData,
   type ActivityEntry,
-  type ApiError,
   type CompanyAccount,
   type CompanyDashboard,
   type CompanyEventType,
@@ -25,7 +24,6 @@ import {
   type CompanyRequest,
   type CompanyRequestDetails,
   type DashboardRange,
-  type ErrorCode,
   type OfferDetails,
   type OfferStatus,
   type OfferSubmissionStatus,
@@ -34,6 +32,7 @@ import {
   type Order,
   type OrderStatus,
 } from '@mirhalgo/shared';
+import { claims, companyRoute, fail, ok } from './fakeKit';
 import { COMPANIES, SELF_ID, buildFixtures } from './fixtures';
 
 /*
@@ -96,28 +95,6 @@ export type FakeInquiry = {
 
 const HOUR = 3_600_000;
 const iso = (ms: number) => new Date(ms).toISOString();
-
-const ok = (data: JsonBodyType, status = 200) => HttpResponse.json({ ok: true, data }, { status });
-const fail = (status: number, code: ErrorCode) =>
-  HttpResponse.json<ApiError>({ ok: false, error: { code, message: code } }, { status });
-
-function claims(request: Request): { sub: string; email: string; role: unknown } | null {
-  const token = /^Bearer\s+(\S+)$/i.exec(request.headers.get('authorization') ?? '')?.[1];
-  const payload = token?.split('.')[1];
-  if (!payload) return null;
-  try {
-    const json = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/'))) as {
-      sub?: string;
-      email?: string;
-      app_metadata?: { role?: unknown };
-    };
-    return json.sub
-      ? { sub: json.sub, email: json.email ?? '', role: json.app_metadata?.role }
-      : null;
-  } catch {
-    return null;
-  }
-}
 
 /** The fixture data re-read with the MW_005 lifecycle. */
 function buildState(now: number) {
@@ -495,66 +472,75 @@ export function createFakeCompanyApi(now = Date.now()) {
     ),
     http.get(
       api('/competitors'),
-      route(() => {
-        const rows = [
-          ...new Set(state.offers.filter((o) => o.companyId !== SELF_ID).map((o) => o.orderId)),
-        ]
-          .map((orderId) => orderOf(orderId)!)
-          .filter((order) => order.matched)
-          .map((order) => {
-            const others = state.offers.filter(
-              (o) => o.orderId === order.id && o.companyId !== SELF_ID,
-            );
-            const hiddenCompanies = new Set(
-              others
-                .filter((o) => COMPANIES.find((c) => c.id === o.companyId)?.hideOffers)
-                .map((o) => o.companyId),
-            );
-            return {
-              orderId: order.id,
-              category: categoryOf(order.order),
-              service: order.order.service,
-              ours: ours(order.id).map((o) => ({ id: o.id, status: o.status, total: o.total })),
-              visibleCount: others.filter((o) => !hiddenCompanies.has(o.companyId)).length,
-              hiddenCount: hiddenCompanies.size,
-            };
-          });
-        return ok(rows);
-      }),
+      // spec §5: Owner and Manager only, checked on the server
+      companyRoute(
+        () => state.role,
+        'competitors',
+        () => {
+          const rows = [
+            ...new Set(state.offers.filter((o) => o.companyId !== SELF_ID).map((o) => o.orderId)),
+          ]
+            .map((orderId) => orderOf(orderId)!)
+            .filter((order) => order.matched)
+            .map((order) => {
+              const others = state.offers.filter(
+                (o) => o.orderId === order.id && o.companyId !== SELF_ID,
+              );
+              const hiddenCompanies = new Set(
+                others
+                  .filter((o) => COMPANIES.find((c) => c.id === o.companyId)?.hideOffers)
+                  .map((o) => o.companyId),
+              );
+              return {
+                orderId: order.id,
+                category: categoryOf(order.order),
+                service: order.order.service,
+                ours: ours(order.id).map((o) => ({ id: o.id, status: o.status, total: o.total })),
+                visibleCount: others.filter((o) => !hiddenCompanies.has(o.companyId)).length,
+                hiddenCount: hiddenCompanies.size,
+              };
+            });
+          return ok(rows);
+        },
+      ),
     ),
     http.get(
       api('/competitors/:orderId'),
-      route((_ctx, _request, { orderId }) => {
-        const order = orderOf(orderId!);
-        if (!order?.matched) return fail(404, 'NOT_FOUND');
-        const others = state.offers.filter(
-          (o) => o.orderId === order.id && o.companyId !== SELF_ID,
-        );
-        const visible = others.filter(
-          (o) => !COMPANIES.find((c) => c.id === o.companyId)?.hideOffers,
-        );
-        const labels = [
-          ...new Set(
-            [...visible]
-              .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-              .map((o) => o.companyId),
-          ),
-        ];
-        return ok({
-          orderId: order.id,
-          category: categoryOf(order.order),
-          ours: ours(order.id).map(offerView),
-          competitors: visible.map((o) => ({
-            label: labels.indexOf(o.companyId) + 1,
-            status: o.status,
-            template: o.template,
-            createdAt: o.createdAt,
-            total: o.total,
-          })),
-          hiddenCount: new Set(others.filter((o) => !visible.includes(o)).map((o) => o.companyId))
-            .size,
-        });
-      }),
+      companyRoute(
+        () => state.role,
+        'competitors',
+        (_ctx, _request, { orderId }) => {
+          const order = orderOf(orderId!);
+          if (!order?.matched) return fail(404, 'NOT_FOUND');
+          const others = state.offers.filter(
+            (o) => o.orderId === order.id && o.companyId !== SELF_ID,
+          );
+          const visible = others.filter(
+            (o) => !COMPANIES.find((c) => c.id === o.companyId)?.hideOffers,
+          );
+          const labels = [
+            ...new Set(
+              [...visible]
+                .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+                .map((o) => o.companyId),
+            ),
+          ];
+          return ok({
+            orderId: order.id,
+            category: categoryOf(order.order),
+            ours: ours(order.id).map(offerView),
+            competitors: visible.map((o) => ({
+              label: labels.indexOf(o.companyId) + 1,
+              status: o.status,
+              template: o.template,
+              createdAt: o.createdAt,
+              total: o.total,
+            })),
+            hiddenCount: new Set(others.filter((o) => !visible.includes(o)).map((o) => o.companyId))
+              .size,
+          });
+        },
+      ),
     ),
     http.get(
       '*/api/notifications',
