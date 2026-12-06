@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 import { HttpResponse, type JsonBodyType } from 'msw';
 import {
   can,
@@ -66,6 +67,19 @@ export function companyRoute(
       params as Record<string, string>,
     );
   };
+}
+
+/**
+ * Multipart uploads in jsdom: Node's fetch (undici) cannot serialise jsdom's `File` (it sends
+ * "[object Blob]") and its parser rejects files that are not the global `File`. Call this in
+ * `beforeAll` of a test that uploads: it swaps in Node's `File` and `FormData` (restore with
+ * `vi.unstubAllGlobals()`). user-event's `upload` accepts them as they are.
+ */
+export async function stubNodeMultipart() {
+  const { File: NodeFile } = await import('node:buffer');
+  const NodeFormData = (await new Response(new URLSearchParams()).formData()).constructor;
+  vi.stubGlobal('File', NodeFile);
+  vi.stubGlobal('FormData', NodeFormData);
 }
 
 /** The multipart body of an upload endpoint (fields + the optional `file`). */

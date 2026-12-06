@@ -1,7 +1,13 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { MemberRole } from '@mirhalgo/shared';
-import { fakeApi, renderCompany, resetCompanyMocks, server } from './renderCompany';
+import {
+  companyStatus as status,
+  fakeApi,
+  renderCompany,
+  resetCompanyMocks,
+  server,
+} from './renderCompany';
 
 /*
  * MW_006 §3.1: what each member role sees, and what the server refuses. Items a role cannot
@@ -37,18 +43,6 @@ async function sections() {
   return sidebar()
     .getAllByRole('link')
     .map((link) => ALL.find((label) => link.textContent?.startsWith(label)));
-}
-
-/** A company API call with the test company's token (the fake reads `sub` and the role). */
-async function status(path: string) {
-  const b64 = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
-  const token = [b64({}), b64({ sub: 'company-a', app_metadata: { role: 'company' } }), 's'].join(
-    '.',
-  );
-  const response = await fetch(`http://api.test/api/company${path}`, {
-    headers: { authorization: `Bearer ${token}` },
-  });
-  return response.status;
 }
 
 describe('roles (MW_006 §3.1)', { timeout: 20_000 }, () => {

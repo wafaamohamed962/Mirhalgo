@@ -66,6 +66,15 @@ export async function companyFetch<T>(path: string, init: RequestInit = {}): Pro
   return ((await response.json()) as { data: T }).data;
 }
 
+/** The HTTP status of a company API call as the logged-in company (server-side rules). */
+export async function companyStatus(path: string, init: RequestInit = {}): Promise<number> {
+  const response = await fetch(`http://api.test/api/company${path}`, {
+    ...init,
+    headers: { authorization: `Bearer ${ACCESS_TOKEN}`, 'content-type': 'application/json' },
+  });
+  return response.status;
+}
+
 const createAreas = (base: FakeCompanyApi) => ({
   shipments: createShipmentsFake(base),
   reviews: createReviewsFake(base),
