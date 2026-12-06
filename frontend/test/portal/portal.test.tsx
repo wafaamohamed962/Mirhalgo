@@ -6,6 +6,7 @@ import { flags } from '../../src/lib/env';
 import { seedDemoOrders } from './fakeOrders';
 import {
   db,
+  notificationsState,
   orderRecords,
   profileRow,
   renderPortal,
@@ -54,10 +55,11 @@ describe('portal shell (B1)', () => {
     const user = userEvent.setup();
     renderPortal('/app');
     await user.click(await screen.findByRole('button', { name: 'Notifications, 3 unread' }));
-    expect(screen.getAllByText(/New offer on your request/)).toHaveLength(2);
+    expect(await screen.findAllByText(/New offer on your order MG101[12]/)).toHaveLength(2);
+    expect(screen.getByText('New update on the shipment of MG1010.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Mark all as read' }));
     expect(await screen.findByRole('button', { name: 'Notifications' })).toBeInTheDocument();
-    expect(db.notifications.every((n) => n.read)).toBe(true);
+    expect(notificationsState.rows.every((n) => n.readAt)).toBe(true);
   });
 
   it('collapses the sidebar to icons and remembers it', async () => {
@@ -360,32 +362,33 @@ describe('companies (B5)', () => {
     }
   });
 
-  it('rate a company only after a completed order', async () => {
-    const user = userEvent.setup();
+  // MW_006 §6.1: a rating comes only from a completed order (My Orders), never the profile.
+  it('the profile has no rating form: it points to My Orders', async () => {
     renderPortal('/app/companies/co_nile');
     expect(
       await main().findByRole('heading', { name: 'Nile Bridge Logistics' }),
     ).toBeInTheDocument();
-    await user.click(main().getByRole('button', { name: 'Submit rating' }));
-    expect(main().getByText('Choose a rating from 1 to 5 stars')).toBeInTheDocument();
-    await user.click(main().getByRole('radio', { name: 'Excellent' }));
-    await user.click(main().getByRole('button', { name: 'Submit rating' }));
-    expect(await main().findByText(/You rated this company 5 \/ 5/)).toBeInTheDocument();
-    expect(await main().findByText('منى ع.')).toBeInTheDocument(); // the new review is listed
+    expect(
+      main().getByText(
+        'You can rate a company from My Orders after it completes an order for you.',
+      ),
+    ).toBeInTheDocument();
+    expect(main().queryByRole('button', { name: 'Submit rating' })).not.toBeInTheDocument();
+    expect(main().queryByRole('radio')).not.toBeInTheDocument();
   });
 
-  it('rating is locked for a company without a completed order; reviews can be liked', async () => {
-    const user = userEvent.setup();
-    renderPortal('/app/companies/co_dragon');
-    await main().findByRole('heading', { name: 'Red Dragon Sourcing' });
-    db.companies.find((c) => c.id === 'co_dragon')!.canRate = false;
-    renderPortal('/app/companies/co_delta');
-    expect(
-      await screen.findByText('You can rate a company after it completes an order for you.'),
-    ).toBeInTheDocument();
-    const likes = (await screen.findAllByRole('button', { name: /Helpful/ }))[0]!;
-    await user.click(likes);
-    await waitFor(() => expect(likes).toHaveAttribute('aria-pressed', 'true'));
+  it('the profile lists the reviews, newest first, without likes', async () => {
+    renderPortal('/app/companies/co_nile');
+    const reviews = within(
+      (await main().findByRole('heading', { name: 'Reviews' })).closest('section')!,
+    );
+    const articles = await reviews.findAllByRole('article');
+    expect(articles.map((a) => a.querySelector('p')!.textContent)).toEqual([
+      'أحمد م.',
+      'Sara K.',
+      'محمود ع.',
+    ]);
+    expect(main().queryByRole('button', { name: /Helpful/ })).not.toBeInTheDocument();
   });
 });
 
@@ -484,11 +487,13 @@ describe('account (B6)', () => {
 describe('notifications & support (B7, B8)', () => {
   it('notifications page: unread filter and links to the order', async () => {
     const user = userEvent.setup();
+    notificationsState.rows[2]!.readAt = new Date().toISOString(); // MG1010 already read
     renderPortal('/app/notifications');
-    await main().findAllByText(/New offer on your request/);
+    expect(await main().findAllByRole('link')).toHaveLength(3);
     await user.click(main().getByRole('tab', { name: /Unread/ }));
-    expect(main().getAllByRole('link')).toHaveLength(3);
-    expect(main().getAllByRole('link')[0]).toHaveAttribute('href', '/app/orders/ord_118');
+    await waitFor(() => expect(main().getAllByRole('link')).toHaveLength(2));
+    expect(main().getAllByRole('link')[0]).toHaveAttribute('href', '/app/orders/MG1012');
+    expect(main().getAllByRole('link')[1]).toHaveAttribute('href', '/app/orders/MG1011');
   });
 
   it('FAQ search, new ticket (validated) → conversation, reply', async () => {
