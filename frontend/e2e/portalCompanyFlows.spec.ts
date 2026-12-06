@@ -9,7 +9,7 @@ import { mockMeApi, mockSupabase, seedSession, setLanguage } from './mocks';
  * privacy: no client contact data, no competitor name / id / alias.
  */
 
-// fixtures (src/mocks/company/fixtures.ts): the fictional clients and competitors
+// fixtures (test/company/fixtures.ts): the fictional clients and competitors
 const CLIENT_VALUES = [
   'منى عبد الرحمن',
   'كريم حسن',
@@ -62,7 +62,8 @@ test('submit an offer → the client accepts → Mark as delivered; the log foll
   test.slow(); // the longest company flow (~14 s alone): past the 30 s default under the full run
   const bodies = recordCompanyResponses(page);
   await setLanguage(page, 'en');
-  await page.goto('/company/requests?search=Domestic%20land');
+  // MW_006 §2.1: the search matches the order id; the service and mode are filters
+  await page.goto('/company/requests?service=domestic&mode=land');
   const submit = page.getByRole('button', { name: /^Submit (additional )?offer — MG\d+$/ }).first();
   await expect(submit).toBeVisible({ timeout: 15_000 });
   const id = (await submit.getAttribute('aria-label'))!.match(/MG\d+/)![0];
@@ -168,19 +169,28 @@ test('suspended (approve-company --suspend): Submit offer is disabled with an ex
 }) => {
   fake.helpers.setOfferSubmission('suspended');
   await setLanguage(page, 'en');
-  await page.goto('/company/settings');
-  await expect(
-    page.getByRole('region', { name: 'Offer submission status' }).getByText('Suspended'),
-  ).toBeVisible({ timeout: 15_000 });
-  await page.goto('/company/overview');
-  await expect(page.getByText(/suspended offer submission for your account/)).toBeVisible({
+  // MW_006 §8.9: a read-only badge with the reason, on its own settings tab
+  await page.goto('/company/settings/submission');
+  const main = page.getByRole('main');
+  await expect(main.getByRole('heading', { level: 2, name: 'Offer submission' })).toBeVisible({
     timeout: 15_000,
   });
+  await expect(main.getByText('Suspended', { exact: true })).toBeVisible();
+  await expect(main.getByText('Suspended by the administration.', { exact: true })).toBeVisible();
+  // the red banner across the portal (MW_006 §8.3, §11)
+  const banner = page.getByText(
+    'Offer submission is suspended by the administration. Current shipments continue.',
+  );
+  await page.goto('/company/overview');
+  await expect(banner).toBeVisible({ timeout: 15_000 });
+  const awaiting = page.getByRole('region', { name: 'Requests awaiting our offer' });
+  const disabled = awaiting.getByRole('button', { name: 'Submit offer' });
+  await expect(disabled.first()).toBeVisible();
+  for (const button of await disabled.all()) await expect(button).toBeDisabled();
 
   await page.goto('/company/requests');
-  await expect(page.getByText(/suspended offer submission for your account/)).toBeVisible({
-    timeout: 15_000,
-  });
+  await expect(banner).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(/suspended offer submission for your account/)).toBeVisible();
   const buttons = page.getByRole('button', { name: /^Submit (additional )?offer — / });
   expect(await buttons.count()).toBeGreaterThan(0);
   for (const button of await buttons.all()) await expect(button).toBeDisabled();

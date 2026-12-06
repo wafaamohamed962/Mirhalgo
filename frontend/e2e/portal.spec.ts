@@ -114,9 +114,7 @@ test('walk through every section with the mock data', async ({ page, isMobile })
   await expect(page.getByRole('switch').first()).toBeVisible();
   await page.goto('/app/notifications');
   await page.getByRole('tab', { name: /Unread/ }).click();
-  await expect(
-    page.getByRole('link', { name: /New offer on your request MG-R-2026-000118/ }),
-  ).toBeVisible();
+  await expect(page.getByRole('link', { name: /New offer on your order MG1012/ })).toBeVisible();
   await page.goto('/app/support');
   await page.getByRole('searchbox', { name: 'Search the questions' }).fill('anonymous');
   await expect(page.getByText('Why are offers anonymous?')).toBeVisible();

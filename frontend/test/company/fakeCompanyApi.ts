@@ -445,11 +445,20 @@ export function createFakeCompanyApi(now = Date.now()) {
       route((_ctx, request) => {
         const params = new URL(request.url).searchParams;
         const q = params.get('q')?.toLowerCase();
+        const service = params.get('service');
+        const mode = params.get('mode');
         const hidden = params.get('hidden') === 'true';
         const page = Number(params.get('page') ?? 1);
         const all = openRequests();
+        // the same filters as company_requests_page (migration 20261204000006)
         const shown = all.filter(
-          (r) => r.hidden === hidden && (!q || r.id.toLowerCase().includes(q)),
+          (r) =>
+            r.hidden === hidden &&
+            (!q || r.id.toLowerCase().includes(q)) &&
+            (!service || r.service === service) &&
+            (!mode ||
+              r.category === mode ||
+              (mode === 'land' && ['international_land', 'domestic_land'].includes(r.category))),
         );
         if (params.get('sort') === 'oldest') shown.reverse();
         return ok({

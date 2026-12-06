@@ -2,7 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import type { CompanyDashboard, CompanyRequest } from '@mirhalgo/shared';
+import type { CompanyDashboard } from '@mirhalgo/shared';
 import { cairoDatePlus } from '@mirhalgo/shared';
 import i18n from '../../src/i18n';
 import OverviewPage from '../../src/features/companyPortal/pages/OverviewPage';

@@ -37,7 +37,7 @@ test('Arabic by default: RTL, sidebar on the right with 3 badges (desktop) / a d
     await expect(sidebar).toBeHidden();
     await page.getByRole('button', { name: 'فتح القائمة' }).click();
     const drawer = page.getByRole('dialog', { name: 'القائمة' });
-    await expect(drawer.getByRole('link')).toHaveCount(6);
+    await expect(drawer.getByRole('link')).toHaveCount(10); // the 10 sections (MW_006 §1)
     await expect(drawer.getByText('حساب مقبول')).toBeVisible();
     await drawer.getByRole('link', { name: /^عروضنا المقدمة/ }).click();
     await expect(page).toHaveURL('/company/offers');
@@ -59,8 +59,10 @@ test('Overview (Arabic): 4 KPIs (links), the period, the 4 blocks, Submit offer 
   page,
 }) => {
   await page.goto('/company/overview');
-  const kpis = page.locator('dl > div');
+  // the first <dl> = the 4 KPIs; the second = the MW_006 §11 card row (shipments, rating…)
+  const kpis = page.locator('dl').first().locator('> div');
   await expect(kpis).toHaveCount(4, { timeout: 15_000 });
+  await expect(page.locator('dl').nth(1)).toBeVisible();
   await expect(page.getByText('نسبة التسليم في الموعد')).toHaveCount(0);
   await page.getByRole('button', { name: 'آخر 30 يومًا' }).click();
   await expect(page).toHaveURL('/company/overview?range=30d');

@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import { getResponse, type RequestHandler } from 'msw';
 import { createFakeCompanyApi } from '../test/company/fakeCompanyApi';
 import { createOrdersApi, seedDemoOrders, type FakeOrder } from '../test/portal/fakeOrders';
+import { createNotificationsApi, fakeNotificationRows } from '../test/portal/fakeNotifications';
 
 /*
  * MW_005: the real marketplace API in the browser tests. The same fakes as the unit tests
@@ -33,11 +34,15 @@ async function serve(page: Page, handlers: RequestHandler[]) {
   });
 }
 
-/** The client's My Orders with the 12 demo orders (MG1001 … MG1012). Returns the live state. */
+/**
+ * The client's My Orders with the 12 demo orders (MG1001 … MG1012) and their notifications
+ * (MW_006 §9: 3 unread). Returns the live orders.
+ */
 export async function mockOrdersApi(page: Page) {
   const orders: Record<string, FakeOrder> = {};
   seedDemoOrders(orders);
-  await serve(page, createOrdersApi(orders));
+  const notifications = { rows: fakeNotificationRows() };
+  await serve(page, [...createOrdersApi(orders), ...createNotificationsApi(notifications)]);
   return orders;
 }
 

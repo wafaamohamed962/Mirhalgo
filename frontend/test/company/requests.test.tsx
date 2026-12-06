@@ -1,7 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import type { CompanyRequest } from '@mirhalgo/shared';
 import RequestsPage from '../../src/features/companyPortal/pages/RequestsPage';
 import { SELF_ID } from './fixtures';
 import { companyFetch, fakeApi, renderCompany, resetCompanyMocks, server } from './renderCompany';
