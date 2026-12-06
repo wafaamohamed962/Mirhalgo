@@ -12,7 +12,7 @@ import '../../../i18n/portal'; // portal copy, loaded with this chunk
 import { useOrders } from '../../../services/api/queries';
 import { useAuth } from '../../auth/hooks/useAuth';
 import { MAIN_NAV, NOTIFICATIONS_NAV, SUPPORT_NAV, type PortalNavItem } from './nav';
-import { NotificationBell } from './NotificationBell';
+import { NotificationBell } from '../../notifications/NotificationBell';
 import { UserMenu } from './UserMenu';
 
 function NavItem({
@@ -118,7 +118,7 @@ export function PortalLayout() {
           {/* py-1: `truncate` clips to the line box, which cut Arabic dots below the baseline */}
           <h1 className="min-w-0 flex-1 truncate py-1 text-h3">{title}</h1>
           <OrderSearch />
-          <NotificationBell />
+          <NotificationBell portal="customer" />
           <UserMenu />
         </>
       }

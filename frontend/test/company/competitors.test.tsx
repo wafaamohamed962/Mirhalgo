@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { CompetitorRow } from '@mirhalgo/shared';
 import CompetitorsPage from '../../src/features/companyPortal/pages/CompetitorsPage';
-import { COMPANIES } from '../../src/mocks/company/fixtures';
+import { COMPANIES } from './fixtures';
 import { companyFetch, renderCompany, resetCompanyMocks, server } from './renderCompany';
 
 /* Competitor offers (MW_004 spec B7): rows, our totals, visible / hidden counts, comparison. */

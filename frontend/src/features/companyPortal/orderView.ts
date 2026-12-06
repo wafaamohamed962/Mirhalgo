@@ -6,6 +6,8 @@ export type CompanyOrderView = 'open' | 'in_progress' | 'delivered' | 'completed
 export const companyOrderView = (status: OrderStatus): CompanyOrderView =>
   isOrderOpen(status)
     ? 'open'
-    : status === 'in_progress' || status === 'delivered' || status === 'completed'
-      ? status
-      : 'cancelled';
+    : status === 'awaiting_payment'
+      ? 'in_progress'
+      : status === 'in_progress' || status === 'delivered' || status === 'completed'
+        ? status
+        : 'cancelled';

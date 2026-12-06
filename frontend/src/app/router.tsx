@@ -1,4 +1,5 @@
 import type { ComponentType } from 'react';
+import type { Permission } from '@mirhalgo/shared';
 import { createBrowserRouter, Navigate } from 'react-router';
 import { PageLoader } from '../components/layout/PageLoader';
 import {
@@ -26,15 +27,65 @@ const portal = (path: string, title: string, load: () => Promise<{ default: Comp
 
 type Load = () => Promise<{ default: ComponentType }>;
 
-/** The 6 company portal sections (MW_004 B11); each title is `companyPortal.nav.<path>`. */
-const COMPANY_SECTIONS: ReadonlyArray<[path: string, load: Load]> = [
-  ['overview', () => import('../features/companyPortal/pages/OverviewPage')],
-  ['requests', () => import('../features/companyPortal/pages/RequestsPage')],
-  ['offers', () => import('../features/companyPortal/pages/OffersPage')],
-  ['competitors', () => import('../features/companyPortal/pages/CompetitorsPage')],
-  ['inquiries', () => import('../features/companyPortal/pages/InquiriesPage')],
-  ['settings', () => import('../features/companyPortal/pages/SettingsPage')],
+/**
+ * The company portal pages (MW_006 §1): [path, title (`companyPortal.nav.<title>`), page,
+ * the permission it needs]. A page the role cannot use redirects to the Overview.
+ */
+const COMPANY_SECTIONS: ReadonlyArray<
+  [path: string, title: string, load: Load, permission?: Permission]
+> = [
+  ['overview', 'overview', () => import('../features/companyPortal/pages/OverviewPage')],
+  ['requests', 'requests', () => import('../features/companyPortal/pages/RequestsPage')],
+  ['offers', 'offers', () => import('../features/companyPortal/pages/OffersPage')],
+  ['shipments', 'shipments', () => import('../features/companyPortal/pages/ShipmentsPage')],
+  [
+    'shipments/:id',
+    'shipments',
+    () => import('../features/companyPortal/pages/ShipmentDetailsPage'),
+  ],
+  [
+    'competitors',
+    'competitors',
+    () => import('../features/companyPortal/pages/CompetitorsPage'),
+    'competitors',
+  ],
+  ['inquiries', 'inquiries', () => import('../features/companyPortal/pages/InquiriesPage')],
+  ['reviews', 'reviews', () => import('../features/companyPortal/pages/ReviewsPage')],
+  ['reports', 'reports', () => import('../features/companyPortal/pages/ReportsPage'), 'reports'],
+  [
+    'settings/:section?',
+    'settings',
+    () => import('../features/companyPortal/settings/SettingsPage'),
+  ],
+  ['support', 'support', () => import('../features/companyPortal/pages/SupportPage')],
+  ['support/tickets/:id', 'support', () => import('../features/companyPortal/pages/TicketPage')],
+  [
+    'notifications',
+    'notifications',
+    () => import('../features/companyPortal/pages/NotificationsPage'),
+  ],
 ];
+
+/** A company page, wrapped in its permission check when it has one. */
+const companyPage = ([path, title, load, permission]: (typeof COMPANY_SECTIONS)[number]) => ({
+  path,
+  handle: { title } satisfies PortalHandle,
+  lazy: async () => {
+    const [{ default: Page }, { PermissionGate }] = await Promise.all([
+      load(),
+      import('../features/companyPortal/layout/CompanyLayout'),
+    ]);
+    return {
+      Component: permission
+        ? () => (
+            <PermissionGate permission={permission}>
+              <Page />
+            </PermissionGate>
+          )
+        : Page,
+    };
+  },
+});
 
 /** Routes and access rules (spec 8.2 + MW_002 B9 + MW_004 A1). */
 export const router = createBrowserRouter([
@@ -158,7 +209,7 @@ export const router = createBrowserRouter([
                   Component: (await import('../features/companyPortal/layout/CompanyLayout'))
                     .CompanyLayout,
                 }),
-                children: COMPANY_SECTIONS.map(([path, load]) => portal(path, path, load)),
+                children: COMPANY_SECTIONS.map(companyPage),
               },
             ],
           },
@@ -175,6 +226,11 @@ export const router = createBrowserRouter([
       },
       // MW_002 URL of the status page (bookmarks): the guards above pick the right page
       { path: '/application-status', element: <Navigate to={COMPANY_STATUS_PAGE} replace /> },
+      // MW_006 §3.2: the invitee sets a password (public: the single-use token is the secret)
+      {
+        path: '/invitation/:token',
+        lazy: page(() => import('../features/companyPortal/pages/InvitationPage')),
+      },
       { path: '*', lazy: page(() => import('../pages/NotFoundPage')) },
     ],
   },

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { CompanyRequest } from '@mirhalgo/shared';
 import RequestsPage from '../../src/features/companyPortal/pages/RequestsPage';
-import { SELF_ID } from '../../src/mocks/company/fixtures';
+import { SELF_ID } from './fixtures';
 import { companyFetch, fakeApi, renderCompany, resetCompanyMocks, server } from './renderCompany';
 
 /*
@@ -27,7 +27,7 @@ const CLIENT_VALUES = ['منى عبد الرحمن', 'كريم حسن', 'سار�
 
 describe('Available requests', { timeout: 20_000 }, () => {
   it('matched open requests only, newest first, with every column', async () => {
-    const requests = await companyFetch<CompanyRequest[]>('/requests');
+    const requests = await companyFetch<CompanyRequestPage>('/requests').then((page) => page.items);
     expect(
       requests.every((r) => r.status === 'awaiting_offers' || r.status === 'offers_received'),
     ).toBe(true);
@@ -47,7 +47,7 @@ describe('Available requests', { timeout: 20_000 }, () => {
   });
 
   it('offers column: the total and "(you have N)" (no comparison link); additional offer label', async () => {
-    const requests = await companyFetch<CompanyRequest[]>('/requests');
+    const requests = await companyFetch<CompanyRequestPage>('/requests').then((page) => page.items);
     const withOurs = requests.find((r) => r.ourOffersCount > 0)!;
     renderRequests();
     const r = await row(withOurs.id);
@@ -59,15 +59,25 @@ describe('Available requests', { timeout: 20_000 }, () => {
     expect(r.queryByRole('button', { name: /Compare/ })).not.toBeInTheDocument();
   });
 
-  it('search by order id or service type, kept in the URL', async () => {
+  it('search by order id (server side), kept in the URL; "Not interested" hides and restores', async () => {
     const user = userEvent.setup();
+    const [first] = await companyFetch<CompanyRequestPage>('/requests').then((page) => page.items);
     const router = renderRequests();
     await table();
-    await user.type(screen.getByRole('searchbox', { name: 'Search requests' }), 'SHEIN');
-    await waitFor(() => expect(router.state.location.search).toBe('?search=SHEIN'));
-    const rows = (await table()).getAllByRole('row').slice(1);
-    expect(rows.length).toBeGreaterThan(0);
-    for (const r of rows) expect(within(r).getByText('SHEIN')).toBeInTheDocument();
+    await user.type(screen.getByRole('searchbox', { name: 'Search requests' }), first!.id);
+    await waitFor(() => expect(router.state.location.search).toBe(`?search=${first!.id}`));
+    await waitFor(async () => expect((await table()).getAllByRole('row').slice(1)).toHaveLength(1));
+
+    await user.click(
+      (await row(first!.id)).getByRole('button', { name: `Not interested — ${first!.id}` }),
+    );
+    expect(await screen.findByText(/hidden\. Find it under/)).toBeInTheDocument();
+    expect(fakeApi().state.hidden.has(first!.id)).toBe(true);
+    await user.click(screen.getByRole('tab', { name: /Not interested/ }));
+    // the table (md+) and the phone cards both render in jsdom
+    const [restore] = await screen.findAllByRole('button', { name: `Restore — ${first!.id}` });
+    await user.click(restore!);
+    await waitFor(() => expect(fakeApi().state.hidden.has(first!.id)).toBe(false));
 
     await user.clear(screen.getByRole('searchbox'));
     await user.type(screen.getByRole('searchbox'), 'zzz');
@@ -76,7 +86,7 @@ describe('Available requests', { timeout: 20_000 }, () => {
 
   it('details: privacy notice, no contact data or address; opening marks it viewed on the server', async () => {
     const user = userEvent.setup();
-    const requests = await companyFetch<CompanyRequest[]>('/requests');
+    const requests = await companyFetch<CompanyRequestPage>('/requests').then((page) => page.items);
     const id = requests.find((r) => r.category === 'chinese_sites')!.id;
     const router = renderRequests();
     expect((await row(id)).getByText('New')).toBeInTheDocument();
@@ -100,7 +110,7 @@ describe('Available requests', { timeout: 20_000 }, () => {
   });
 
   it('after the client accepts our offer: we see the client contact; the order leaves the list', async () => {
-    const requests = await companyFetch<CompanyRequest[]>('/requests');
+    const requests = await companyFetch<CompanyRequestPage>('/requests').then((page) => page.items);
     const target = requests.find((r) => r.ourOffersCount > 0)!;
     const ours = fakeApi().state.offers.find(
       (o) => o.orderId === target.id && o.companyId === SELF_ID && o.status === 'submitted',
@@ -124,7 +134,7 @@ describe('Available requests', { timeout: 20_000 }, () => {
 
   it('a link opens the modal directly; closing removes the params (nothing to go back to)', async () => {
     const user = userEvent.setup();
-    const [first] = await companyFetch<CompanyRequest[]>('/requests');
+    const [first] = await companyFetch<CompanyRequestPage>('/requests').then((page) => page.items);
     const router = renderRequests(`/company/requests?order=${first!.id}`);
     expect(
       await screen.findByRole(

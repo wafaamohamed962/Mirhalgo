@@ -310,63 +310,78 @@ function offerValues(
     case 'sea':
       return {
         template,
+        validUntil: addDays(today, 7),
+        terms: { included: ['port_charges'], excluded: [] },
         details: {
-          oceanFreight: { amount: round(1400 + i * 30), currency: 'USD' },
-          thc: { amount: round(4500), currency: 'EGP' },
-          blFee: { amount: 75, currency: 'USD' },
+          oceanFreight: { amountMinor: round(1400 + i * 30) * 100, currency: 'USD' },
+          thc: { amountMinor: round(4500) * 100, currency: 'EGP' },
+          blFee: { amountMinor: 75 * 100, currency: 'USD' },
           transitDays: 25 + (i % 6),
           freeDays: 14,
           departureDate: addDays(today, 7 + (i % 5)),
         },
         total: {
-          foreign: { amount: round(1500 + i * 30), currency: 'USD' },
-          egp: round(12000 + i * 150),
+          foreign: { amountMinor: round(1500 + i * 30) * 100, currency: 'USD' },
+          egpMinor: round(12000 + i * 150) * 100,
         },
       };
     case 'air':
       return {
         template,
+        validUntil: addDays(today, 7),
+        terms: { included: ['port_charges'], excluded: [] },
         details: {
-          airFreightCost: { amount: round(3.2 * (80 + i * 5)), currency: 'USD' },
+          airFreightCost: { amountMinor: round(3.2 * (80 + i * 5)) * 100, currency: 'USD' },
           airline: 'مصر للطيران',
           flightDate: addDays(today, 3 + (i % 4)),
           transitDays: 2 + (i % 3),
         },
-        total: { foreign: { amount: round(850 + i * 25), currency: i % 2 ? 'EUR' : 'USD' } },
+        total: {
+          foreign: { amountMinor: round(850 + i * 25) * 100, currency: i % 2 ? 'EUR' : 'USD' },
+        },
       };
     case 'international_land':
       return {
         template,
+        validUntil: addDays(today, 7),
+        terms: { included: ['port_charges'], excluded: [] },
         details: {
           vehicleType: 'flatbed_trailer',
-          transportCost: { amount: round(2400 + i * 40), currency: 'USD' },
+          transportCost: { amountMinor: round(2400 + i * 40) * 100, currency: 'USD' },
           transitDays: 6 + (i % 4),
           loadingDate: addDays(today, 5),
           borderCrossing: 'منفذ السلوم',
         },
-        total: { foreign: { amount: round(2600 + i * 40), currency: 'USD' }, egp: round(9000) },
+        total: {
+          foreign: { amountMinor: round(2600 + i * 40) * 100, currency: 'USD' },
+          egpMinor: round(9000) * 100,
+        },
       };
     case 'domestic_land':
       return {
         template,
+        validUntil: addDays(today, 7),
+        terms: { included: ['port_charges'], excluded: [] },
         details: {
           vehicleType: 'flatbed_trailer',
-          transportCost: { amount: round(6000 + i * 120), currency: 'EGP' },
+          transportCost: { amountMinor: round(6000 + i * 120) * 100, currency: 'EGP' },
           transitDays: 1 + (i % 2),
           loadingDate: addDays(today, 2),
           notes: 'التحميل من المستودع مباشرة، ويشمل السعر التفريغ.',
         },
-        total: { egp: round(6500 + i * 120) },
+        total: { egpMinor: round(6500 + i * 120) * 100 },
       };
     case 'china':
       return {
         template,
+        validUntil: addDays(today, 7),
+        terms: { included: ['port_charges'], excluded: [] },
         details: {
-          weightCost: { amount: round(1800 + i * 40), currency: 'EGP' },
-          productPurchaseCost: { amount: round(1500 + i * 30), currency: 'EGP' },
+          weightCost: { amountMinor: round(1800 + i * 40) * 100, currency: 'EGP' },
+          productPurchaseCost: { amountMinor: round(1500 + i * 30) * 100, currency: 'EGP' },
           shippingDays: 12 + (i % 4),
         },
-        total: { egp: round(3400 + i * 70) },
+        total: { egpMinor: round(3400 + i * 70) * 100 },
       };
   }
 }

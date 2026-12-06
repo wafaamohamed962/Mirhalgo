@@ -70,3 +70,23 @@ export function useQuerySearch(key: string) {
 
   return { input, setInput, search };
 }
+
+/** A free query-string value (dates, ids). Empty = removed from the URL. */
+export function useQueryText(key: string) {
+  const [params, setParams] = useSearchParams();
+  const value = params.get(key) ?? '';
+  const setValue = useCallback(
+    (next: string) =>
+      setParams(
+        (current) => {
+          const out = new URLSearchParams(current);
+          if (next) out.set(key, next);
+          else out.delete(key);
+          return out;
+        },
+        { replace: true },
+      ),
+    [key, setParams],
+  );
+  return [value, setValue] as const;
+}

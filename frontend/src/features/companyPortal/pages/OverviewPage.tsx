@@ -5,13 +5,18 @@ import {
   Ban,
   CheckCircle2,
   Clock,
+  EyeOff,
   FileCheck2,
   FileX2,
   Inbox,
+  MapPin,
   MessageSquare,
   PackageCheck,
   Send,
+  Star,
   Truck,
+  Undo2,
+  UserPlus,
   UserX,
   type LucideIcon,
 } from 'lucide-react';
@@ -23,11 +28,11 @@ import {
   type CompanyInquiry,
   type CompanyKpis,
   type CompanyOffer,
+  type CompanyOverviewExtras,
   type CompanyRequest,
   type DashboardRange,
 } from '@mirhalgo/shared';
 import {
-  Alert,
   EmptyState,
   ErrorState,
   Skeleton,
@@ -45,6 +50,7 @@ import { formatNumber, useOfferTotal } from '../companyFormat';
 import { CompanyPageHeader, NewBadge } from '../components/common';
 import { InquiryStatusBadge, OfferStatusBadge } from '../components/StatusBadges';
 import { useSeen } from '../seen';
+import { useHideRequest } from '../useHideRequest';
 
 /*
  * Overview (MW_005 spec §4): 4 KPI cards for the chosen period (each opens "Our offers" with
@@ -185,6 +191,59 @@ function Block({
 
 const ROW = 'flex flex-wrap items-center gap-3 rounded-sm border border-slate-200 bg-white p-3';
 
+/** MW_006 §11: the second card row (same style as the KPIs). */
+function ExtraCards({ extras }: { extras: CompanyOverviewExtras }) {
+  const { t } = useTranslation();
+  const cards = [
+    {
+      key: 'activeShipments',
+      to: '/company/shipments',
+      icon: Truck,
+      value: formatNumber(extras.activeShipments),
+    },
+    {
+      key: 'averageRating',
+      to: '/company/reviews',
+      icon: Star,
+      value: extras.averageRating === null ? '—' : Number(extras.averageRating).toFixed(1),
+      unit: extras.reviewsCount
+        ? t('companyPortal.overview.extras.reviews', { count: extras.reviewsCount })
+        : undefined,
+    },
+    ...(extras.documentsExpiringSoon > 0
+      ? [
+          {
+            key: 'documentsExpiringSoon',
+            to: '/company/settings/documents',
+            icon: Clock,
+            value: formatNumber(extras.documentsExpiringSoon),
+          },
+        ]
+      : []),
+  ];
+  return (
+    <dl className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      {cards.map(({ key, to, icon: Icon, value, unit }) => (
+        <div
+          key={key}
+          className="relative flex flex-col gap-2 rounded-lg border border-slate-200 bg-white p-4 shadow-sm hover:shadow-md"
+        >
+          <dt className="flex items-center gap-2 text-small text-muted">
+            <Icon aria-hidden="true" className="size-5 text-blue-600" />
+            <Link to={to} className="after:absolute after:inset-0">
+              {t(`companyPortal.overview.extras.${key}`)}
+            </Link>
+          </dt>
+          <dd dir="ltr" className="text-h2 text-heading rtl:text-end">
+            {value}
+            {unit && <span className="ms-2 text-small font-normal text-muted">{unit}</span>}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 function AwaitingOffer({
   requests,
   suspended,
@@ -194,6 +253,7 @@ function AwaitingOffer({
 }) {
   const { t } = useTranslation();
   const { formatDate } = useDateFormat();
+  const hide = useHideRequest();
   if (requests.length === 0) {
     return <EmptyState icon={Inbox} title={t('companyPortal.overview.awaitingOffer.empty')} />;
   }
@@ -239,6 +299,20 @@ function AwaitingOffer({
               {t('companyPortal.submitOffer')}
             </Link>
           )}
+          <button
+            type="button"
+            onClick={() => hide.mutate({ id: request.id, hidden: true })}
+            disabled={hide.isPending}
+            className={buttonClasses({
+              variant: 'ghost',
+              shape: 'form',
+              className: 'h-11 px-3 text-small',
+            })}
+            aria-label={`${t('companyPortal.requests.notInterested')} — ${request.id}`}
+          >
+            <EyeOff aria-hidden="true" className="size-4" />
+            <span className="hidden sm:inline">{t('companyPortal.requests.notInterested')}</span>
+          </button>
         </li>
       ))}
     </ul>
@@ -328,6 +402,15 @@ const ACTIVITY_ICONS: Record<ActivityEntry['type'], LucideIcon> = {
   inquiry_replied: MessageSquare,
   order_delivered: Truck,
   order_completed: PackageCheck,
+  // MW_006
+  offer_withdrawn: Undo2,
+  offer_expired: Clock,
+  shipment_updated: MapPin,
+  review_received: Star,
+  review_replied: Star,
+  privacy_changed: EyeOff,
+  member_joined: UserPlus,
+  member_deactivated: UserX,
 };
 
 function Activity({ entries }: { entries: ActivityEntry[] }) {
@@ -356,6 +439,7 @@ function Activity({ entries }: { entries: ActivityEntry[] }) {
                   offerId: entry.offerId,
                   inquiryId: entry.inquiryId,
                 })}
+                {entry.actorName && <span className="text-muted"> · {entry.actorName}</span>}
               </span>
               <time
                 dateTime={entry.at}
@@ -385,8 +469,8 @@ export default function OverviewPage() {
         actions={<PeriodSelector value={range} onChange={setRange} />}
       />
       <div className="flex flex-col gap-6">
-        {suspended && <Alert tone="info">{t('companyPortal.suspended')}</Alert>}
         <KpiCards query={dashboard} />
+        {dashboard.data?.extras && <ExtraCards extras={dashboard.data.extras} />}
         <div className="grid items-start gap-6 lg:grid-cols-2">
           <Block
             title={t('companyPortal.overview.awaitingOffer.title')}

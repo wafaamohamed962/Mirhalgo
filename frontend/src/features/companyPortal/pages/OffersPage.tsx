@@ -10,7 +10,17 @@ import {
   type CompanyOfferFilter,
   type OfferStatus,
 } from '@mirhalgo/shared';
-import { Alert, Button, ConfirmDialog, EmptyState, QueryState, Tabs } from '../../../components/ui';
+import {
+  Alert,
+  Button,
+  ConfirmDialog,
+  EmptyState,
+  Modal,
+  QueryState,
+  Tabs,
+  Textarea,
+} from '../../../components/ui';
+import { OfferTermsView } from '../offers/OfferTermsView';
 import { tabPanelProps } from '../../../components/ui/tabPanel';
 import { useDateFormat } from '../../../lib/dateFormat';
 import { normalizeSearch } from '../../../lib/search';
@@ -63,6 +73,8 @@ const STATUS_STRIPE: Record<OfferStatus, string> = {
   rejected: 'border-s-error',
   not_selected: 'border-s-slate-200',
   order_cancelled: 'border-s-slate-200',
+  withdrawn: 'border-s-slate-200',
+  expired: 'border-s-warning',
 };
 
 type Group = { orderId: string; offers: CompanyOffer[]; latest: string };
@@ -83,10 +95,14 @@ function OfferCard({
   offer,
   onEdit,
   onDelivered,
+  onWithdraw,
+  onDuplicate,
 }: {
   offer: CompanyOffer;
   onEdit: () => void;
   onDelivered: () => void;
+  onWithdraw: () => void;
+  onDuplicate: () => void;
 }) {
   const { t } = useTranslation();
   const { formatDate } = useDateFormat();
@@ -128,6 +144,22 @@ function OfferCard({
           {total(offer.total)}
         </span>
       </div>
+      <p className="flex flex-wrap gap-x-4 gap-y-1 text-caption text-muted">
+        {offer.validUntil && (
+          <span>
+            {t('companyPortal.offers.validUntil', { date: formatDate(offer.validUntil) })}
+          </span>
+        )}
+        {offer.submittedBy && (
+          <span>{t('companyPortal.offers.by', { name: offer.submittedBy })}</span>
+        )}
+      </p>
+      {offer.status === 'withdrawn' && (
+        <p className="rounded-sm bg-slate-50 p-3 text-small text-body">
+          <span className="font-semibold">{t('companyPortal.offers.withdrawnNote')}</span>
+          {offer.withdrawalReason && `: ${offer.withdrawalReason}`}
+        </p>
+      )}
       {offer.status === 'rejected' && offer.rejectionReason && (
         <p className="rounded-sm bg-red-50 p-3 text-small text-red-700">
           <span className="font-semibold">{t('companyPortal.offers.rejectionReason')}: </span>
@@ -150,6 +182,7 @@ function OfferCard({
           ) : (
             <p className="text-small text-muted">{t('companyPortal.offers.noDetails')}</p>
           )}
+          <OfferTermsView terms={offer.terms} />
         </div>
       )}
       <div className="flex flex-wrap gap-2">
@@ -175,6 +208,26 @@ function OfferCard({
             onClick={onEdit}
           >
             {t('companyPortal.offers.edit')}
+          </Button>
+        )}
+        {offer.status === 'submitted' && (
+          <Button
+            variant="ghost"
+            shape="form"
+            className="h-11 px-4 text-small"
+            onClick={onWithdraw}
+          >
+            {t('companyPortal.offers.withdraw')}
+          </Button>
+        )}
+        {offer.orderOpen && (
+          <Button
+            variant="ghost"
+            shape="form"
+            className="h-11 px-4 text-small"
+            onClick={onDuplicate}
+          >
+            {t('companyPortal.offers.duplicate')}
           </Button>
         )}
         {canMarkDelivered(offer) && (
@@ -220,8 +273,23 @@ export default function OffersPage() {
   const { input, setInput, search } = useQuerySearch('search');
   const { params, open, close } = useUrlModals();
   const editId = params.get('edit');
+  const duplicateId = params.get('duplicate');
   const detailsId = params.get('order');
   const [delivering, setDelivering] = useState<CompanyOffer | null>(null);
+  const [withdrawing, setWithdrawing] = useState<CompanyOffer | null>(null);
+  const [reason, setReason] = useState('');
+  const withdraw = useApiMutation(
+    ({ id, why }: { id: string; why: string }) => companyApi.withdrawOffer(id, why),
+    {
+      success: 'companyPortal.offers.withdrawn',
+      onSuccess: () => {
+        setWithdrawing(null);
+        setReason('');
+        void queryClient.invalidateQueries({ queryKey: companyKeys.all });
+      },
+    },
+  );
+  const duplicating = offers.data?.find((offer) => offer.id === duplicateId && offer.orderOpen);
   const markDelivered = useApiMutation(companyApi.markDelivered, {
     success: 'companyPortal.offers.delivered',
     onSuccess: () => {
@@ -318,6 +386,8 @@ export default function OffersPage() {
                               offer={offer}
                               onEdit={() => open({ edit: offer.id })}
                               onDelivered={() => setDelivering(offer)}
+                              onWithdraw={() => setWithdrawing(offer)}
+                              onDuplicate={() => open({ duplicate: offer.id })}
                             />
                           ))}
                         </ul>
@@ -339,6 +409,45 @@ export default function OffersPage() {
           suspended={suspended}
           onClose={() => close(['edit'])}
         />
+      )}
+      {duplicating && (
+        <OfferModal
+          orderId={duplicating.orderId}
+          template={duplicating.template}
+          offer={duplicating}
+          duplicate
+          suspended={suspended}
+          onClose={() => close(['duplicate'])}
+        />
+      )}
+      {withdrawing && (
+        <Modal
+          title={t('companyPortal.offers.withdrawTitle', { id: withdrawing.id })}
+          description={t('companyPortal.offers.withdrawText')}
+          onClose={() => setWithdrawing(null)}
+          footer={
+            <>
+              <Button variant="secondary" shape="form" onClick={() => setWithdrawing(null)}>
+                {t('ui.cancel')}
+              </Button>
+              <Button
+                variant="danger"
+                shape="form"
+                loading={withdraw.isPending}
+                onClick={() => withdraw.mutate({ id: withdrawing.id, why: reason.trim() })}
+              >
+                {t('companyPortal.offers.withdraw')}
+              </Button>
+            </>
+          }
+        >
+          <Textarea
+            label={t('companyPortal.offers.withdrawReason')}
+            maxLength={300}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+          />
+        </Modal>
       )}
       {delivering && (
         <ConfirmDialog

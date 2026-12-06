@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { isOrderOpen, type CompanyOffer } from '@mirhalgo/shared';
 import OffersPage from '../../src/features/companyPortal/pages/OffersPage';
-import { SELF_ID } from '../../src/mocks/company/fixtures';
+import { SELF_ID } from './fixtures';
 import { companyFetch, fakeApi, renderCompany, resetCompanyMocks, server } from './renderCompany';
 
 /*
@@ -76,6 +76,8 @@ describe('Our submitted offers', { timeout: 20_000 }, () => {
       'Not selected',
       'Completed',
       'Order cancelled',
+      'Withdrawn',
+      'Expired',
     ]);
     await user.click(screen.getByRole('tab', { name: /^Rejected/ }));
     await waitFor(() => expect(router.state.location.search).toBe('?status=rejected'));

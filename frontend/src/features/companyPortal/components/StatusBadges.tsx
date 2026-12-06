@@ -11,6 +11,8 @@ const OFFER_TONES: Record<OfferStatus, StatusTone> = {
   rejected: 'error',
   not_selected: 'muted',
   order_cancelled: 'muted',
+  withdrawn: 'muted',
+  expired: 'muted',
 };
 
 const ORDER_TONES: Record<CompanyOrderView, StatusTone> = {

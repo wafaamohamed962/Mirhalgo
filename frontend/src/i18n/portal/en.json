@@ -129,7 +129,10 @@
       "deliveredAt": "Delivered on",
       "completedAt": "Completed on",
       "cancelledAt": "Cancelled on",
-      "detailTitle": "Order details"
+      "detailTitle": "Order details",
+      "agreedTotal": "Agreed total",
+      "tracking": "Tracking reference",
+      "shipmentDocuments": "Shipment documents"
     },
     "offers": {
       "none": "No offers yet",
@@ -177,7 +180,10 @@
       "questions": "Questions and replies",
       "awaitingReply": "Waiting for the company reply",
       "reply": "Company reply",
-      "statusLabel": "Status"
+      "statusLabel": "Status",
+      "validUntil": "Valid until {{date}}",
+      "expiredNote": "This offer has expired and can no longer be accepted.",
+      "withdrawnNote": "Withdrawn by the company"
     },
     "timeline": {
       "under_review": "Request submitted",
@@ -187,7 +193,8 @@
       "delivered": "The company marked it delivered",
       "completed": "Order completed",
       "cancelled": "Request cancelled",
-      "empty": "No steps recorded yet."
+      "empty": "No steps recorded yet.",
+      "awaiting_payment": "Awaiting payment"
     },
     "companies": {
       "introTitle": "Verified shipping partners",
@@ -261,7 +268,8 @@
       "comment": "Comment (optional)",
       "submit": "Submit rating",
       "thanks": "Thank you for your rating!",
-      "done": "You rated this company {{rating}} / 5. Thank you!"
+      "done": "You rated this company {{rating}} / 5. Thank you!",
+      "fromOrders": "You can rate a company from My Orders after it completes an order for you."
     },
     "account": {
       "nav": "Account sections",
@@ -835,6 +843,22 @@
           "screenshots": "Screenshots"
         }
       }
+    },
+    "review": {
+      "prompt": "How did the company do?",
+      "overall": "Overall rating",
+      "sub": {
+        "communication": "Communication",
+        "punctuality": "Punctuality",
+        "value": "Value for money"
+      },
+      "optional": "Optional",
+      "comment": "Comment (optional)",
+      "submit": "Send rating",
+      "saved": "Thank you for your rating.",
+      "yours": "Your rating",
+      "edit": "Edit rating",
+      "companyReply": "The company's reply"
     }
   }
 }

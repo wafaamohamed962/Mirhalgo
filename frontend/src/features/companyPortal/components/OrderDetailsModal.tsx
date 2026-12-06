@@ -9,7 +9,7 @@ import { useOrderSections } from '../useOrderSections';
 import { useRefreshListsWhenOpened } from '../useRefreshListsWhenOpened';
 import { CompanyOrderStatusBadge } from './StatusBadges';
 
-function Rows({ rows }: { rows: SummaryRow[] }) {
+export function Rows({ rows }: { rows: SummaryRow[] }) {
   if (rows.length === 0) return <p className="text-small text-heading">—</p>;
   return (
     <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
@@ -27,7 +27,7 @@ function Rows({ rows }: { rows: SummaryRow[] }) {
 }
 
 /** The winner only, after acceptance (spec §5): who to contact and where to collect / deliver. */
-function ClientDetails({ client }: { client: ClientContact }) {
+export function ClientDetails({ client }: { client: ClientContact }) {
   const { t } = useTranslation();
   const k = (key: string) => t(`companyPortal.details.client.${key}`);
   const rows: SummaryRow[] = [

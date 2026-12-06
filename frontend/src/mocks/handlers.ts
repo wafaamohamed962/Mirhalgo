@@ -138,19 +138,7 @@ export function createHandlers(db: MockDb, { latency = 400 }: { latency?: number
       return ok(review);
     }),
 
-    // ── notifications ──────────────────────────────────────────────────────
-    http.get(api('/notifications'), async () => (await wait(), ok(db.notifications))),
-    http.post(api('/notifications/read-all'), async () => {
-      await wait();
-      db.notifications.forEach((n) => (n.read = true));
-      return ok(null);
-    }),
-    http.post(api('/notifications/:id/read'), async ({ params }) => {
-      await wait();
-      const item = db.notifications.find((n) => n.id === params.id);
-      if (item) item.read = true;
-      return ok(null);
-    }),
+    // notifications: the real API since MW_006 (GET /api/notifications, POST /read)
 
     // ── account ────────────────────────────────────────────────────────────
     http.get(

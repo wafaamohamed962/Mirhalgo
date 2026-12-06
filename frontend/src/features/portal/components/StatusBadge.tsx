@@ -17,6 +17,7 @@ const ORDER_TONES: Record<OrderStatus, StatusTone> = {
   under_review: 'muted',
   awaiting_offers: 'warning',
   offers_received: 'violet',
+  awaiting_payment: 'warning',
   in_progress: 'blue',
   // the client has something to do: confirm receipt
   delivered: 'warning',

@@ -9,13 +9,26 @@ import {
   type CompanyInquiry,
   type InquiryReplyInput,
 } from '@mirhalgo/shared';
-import { Button, ConfirmDialog, Modal, QueryState, Textarea } from '../../../components/ui';
+import { Paperclip } from 'lucide-react';
+import {
+  Button,
+  ConfirmDialog,
+  Input,
+  Modal,
+  QueryState,
+  Select,
+  Textarea,
+} from '../../../components/ui';
 import { errorKey } from '../../../lib/apiClient';
 import { useDateFormat } from '../../../lib/dateFormat';
 import { hasChanges, useZodForm } from '../../../lib/forms';
 import { useUnsavedChangesGuard } from '../../../lib/useUnsavedChangesGuard';
-import { companyApi } from '../../../services/api/company';
-import { companyKeys, useCompanyRequest } from '../../../services/api/companyQueries';
+import { companyApi, openSignedUrl } from '../../../services/api/company';
+import {
+  companyKeys,
+  useCompanyPreferences,
+  useCompanyRequest,
+} from '../../../services/api/companyQueries';
 import { CategoryChip } from '../categories';
 import { useOfferTotal } from '../companyFormat';
 import { InquiryStatusBadge, OfferStatusBadge } from '../components/StatusBadges';
@@ -85,16 +98,20 @@ export function InquiryModal({
   useEffect(() => markSeen('inquiry', inquiry.id), [markSeen, inquiry.id]);
 
   const form = useZodForm(inquiryReplySchema, { defaultValues: { reply: '' } });
+  // MW_006 §2.4: one optional file and the team's saved replies
+  const [file, setFile] = useState<File | null>(null);
+  const quickReplies = useCompanyPreferences().data?.quickReplies ?? [];
   const dirty = hasChanges(form.formState.dirtyFields);
   const guard = useUnsavedChangesGuard(dirty && !inquiry.reply, {
     title: t('companyPortal.inquiries.leaveTitle'),
     description: t('companyPortal.inquiries.leaveText'),
   });
   const send = useMutation({
-    mutationFn: (input: InquiryReplyInput) => companyApi.replyToInquiry(inquiry.id, input),
+    mutationFn: (input: InquiryReplyInput) => companyApi.replyToInquiry(inquiry.id, input, file),
     onSuccess: async () => {
       toast.success(t('companyPortal.inquiries.sent'));
       form.reset({ reply: '' });
+      setFile(null);
       await queryClient.invalidateQueries({ queryKey: companyKeys.all });
     },
     onError: (error) => toast.error(t(errorKey(error))),
@@ -176,10 +193,22 @@ export function InquiryModal({
               >
                 {inquiry.reply.text}
               </p>
+              {inquiry.reply.attachment && (
+                <button
+                  type="button"
+                  onClick={() => void openSignedUrl(() => companyApi.inquiryFileUrl(inquiry.id))}
+                  className="inline-flex items-center gap-1 self-start text-small font-semibold text-link"
+                >
+                  <Paperclip aria-hidden="true" className="size-4" />
+                  {inquiry.reply.attachment.name}
+                </button>
+              )}
               <p className="text-caption text-muted">
                 {t('companyPortal.inquiries.sentAt', {
                   date: formatDate(inquiry.reply.sentAt, true),
                 })}
+                {inquiry.reply.by &&
+                  ` · ${t('companyPortal.offers.by', { name: inquiry.reply.by })}`}
               </p>
             </section>
           ) : (
@@ -187,8 +216,24 @@ export function InquiryModal({
               id="reply-form"
               noValidate
               onSubmit={form.handleSubmit((values) => send.mutate(values))}
-              className="flex flex-col gap-2"
+              className="flex flex-col gap-3"
             >
+              {quickReplies.length > 0 && (
+                <Select
+                  label={t('companyPortal.inquiries.quickReply')}
+                  placeholder={t('companyPortal.inquiries.quickReplyPick')}
+                  options={quickReplies.map((r) => ({ value: r.id, label: r.title }))}
+                  value=""
+                  onChange={(e) => {
+                    const picked = quickReplies.find((r) => r.id === e.target.value);
+                    if (picked)
+                      form.setValue('reply', picked.text, {
+                        shouldDirty: true,
+                        shouldValidate: true,
+                      });
+                  }}
+                />
+              )}
               <Textarea
                 label={t('companyPortal.inquiries.reply')}
                 hint={t('companyPortal.inquiries.replyHint')}
@@ -197,6 +242,13 @@ export function InquiryModal({
                 maxLength={COMPANY_PORTAL_LIMITS.reply.max}
                 {...form.register('reply')}
                 error={replyError ? t(replyError) : undefined}
+              />
+              <Input
+                type="file"
+                accept="application/pdf,image/jpeg,image/png,image/webp"
+                label={t('companyPortal.inquiries.attachment')}
+                hint={t('companyPortal.inquiries.attachmentHint')}
+                onChange={(e) => setFile(e.target.files?.[0] ?? null)}
               />
             </form>
           )}

@@ -20,7 +20,7 @@ const ARABIC_SOURCES = [
   'frontend/src/i18n/company/ar.json',
   'frontend/index.html',
   'frontend/src/mocks/fixtures.ts',
-  'frontend/src/mocks/company/fixtures.ts',
+  'frontend/test/company/fixtures.ts',
   'backend/src/i18n/ar.json',
   'backend/src/seed/demoCompany.json',
 ];

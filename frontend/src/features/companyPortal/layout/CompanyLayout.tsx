@@ -1,6 +1,10 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
+import { Link, Navigate, Outlet } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { CircleCheck, Menu } from 'lucide-react';
+import { can, type Permission } from '@mirhalgo/shared';
+import { Alert, Popover } from '../../../components/ui';
+import { NotificationBell } from '../../notifications/NotificationBell';
 import { LanguageSwitch } from '../../../components/layout/LanguageSwitch';
 import { PortalDrawer } from '../../../components/portal/PortalDrawer';
 import { PortalShell } from '../../../components/portal/PortalShell';
@@ -8,6 +12,7 @@ import { SidebarLink, SidebarLogout } from '../../../components/portal/SidebarLi
 import { usePortalTitle } from '../../../components/portal/usePortalTitle';
 import { useSidebarCollapsed } from '../../../components/portal/useSidebarCollapsed';
 import { Avatar } from '../../../components/ui';
+import { PageLoader } from '../../../components/layout/PageLoader';
 import { cn } from '../../../lib/utils';
 import '../../../i18n/company'; // company portal copy, loaded with this chunk
 import { useCompanyAccount, useCompanyDashboard } from '../../../services/api/companyQueries';
@@ -39,7 +44,9 @@ function CompanyBlock({ collapsed }: { collapsed?: boolean }) {
 function NavLinks({ collapsed, onNavigate }: { collapsed?: boolean; onNavigate?: () => void }) {
   const { t } = useTranslation();
   const counts = useCompanyDashboard().data?.counts;
-  return COMPANY_NAV.map((item) => (
+  const role = useCompanyAccount().data?.member.role;
+  // items the role cannot use are hidden (their routes are blocked too: PermissionGate)
+  return COMPANY_NAV.filter((item) => role && can(role, item.permission)).map((item) => (
     <SidebarLink
       key={item.id}
       to={item.to}
@@ -59,6 +66,109 @@ function NavLinks({ collapsed, onNavigate }: { collapsed?: boolean; onNavigate?:
  * Logout; top bar with the welcome, the account status and the language switch; a drawer on
  * mobile instead of the customer bottom nav (6 items).
  */
+/** MW_006 §3: a section the member's role cannot use redirects to the Overview. */
+export function PermissionGate({
+  permission,
+  children,
+}: {
+  permission: Permission;
+  children: ReactNode;
+}) {
+  const account = useCompanyAccount();
+  if (!account.data)
+    return account.isError ? <Navigate to="/company/overview" replace /> : <PageLoader />;
+  return can(account.data.member.role, permission) ? (
+    children
+  ) : (
+    <Navigate to="/company/overview" replace />
+  );
+}
+
+/** Avatar menu (MW_006 §1): My account, Company profile, Logout. */
+function AvatarMenu({ onLogout }: { onLogout: () => void }) {
+  const { t } = useTranslation();
+  const account = useCompanyAccount().data;
+  if (!account) return null;
+  return (
+    <Popover
+      label={t('companyPortal.avatarMenu', { name: account.member.name })}
+      trigger={
+        <Avatar
+          name={account.member.name || account.legalName}
+          className="bg-blue-600 text-white"
+        />
+      }
+    >
+      {(close) => (
+        <div className="flex w-56 flex-col">
+          <p className="px-3 py-2 text-small font-semibold text-heading">{account.member.name}</p>
+          <p className="px-3 pb-2 text-caption text-muted">
+            {t(`companyPortal.roles.${account.member.role}`)}
+          </p>
+          <Link
+            to="/company/settings/account"
+            onClick={close}
+            className="rounded-sm px-3 py-2.5 text-small hover:bg-slate-50"
+          >
+            {t('companyPortal.myAccount')}
+          </Link>
+          <Link
+            to="/company/settings/profile"
+            onClick={close}
+            className="rounded-sm px-3 py-2.5 text-small hover:bg-slate-50"
+          >
+            {t('companyPortal.companyProfile')}
+          </Link>
+          <button
+            type="button"
+            onClick={onLogout}
+            className="rounded-sm px-3 py-2.5 text-start text-small text-error hover:bg-slate-50"
+          >
+            {t('companyPortal.logout')}
+          </button>
+        </div>
+      )}
+    </Popover>
+  );
+}
+
+/** Banners across the portal (MW_006 §8.3, §11): suspended, document expired, pending change. */
+function PortalBanners() {
+  const { t } = useTranslation();
+  const extras = useCompanyDashboard().data?.extras;
+  if (!extras) return null;
+  const { offersSuspended, documentExpired, pendingServiceChange } = extras.banners;
+  if (!offersSuspended && !documentExpired && !pendingServiceChange) return null;
+  return (
+    <div className="mb-5 flex flex-col gap-2">
+      {offersSuspended && (
+        <Alert tone="error">{t(`companyPortal.banners.suspended.${offersSuspended}`)}</Alert>
+      )}
+      {documentExpired && (
+        <Alert tone="error">
+          {t('companyPortal.banners.documentExpired')}{' '}
+          <Link to="/company/settings/documents" className="font-semibold underline">
+            {t('companyPortal.banners.openDocuments')}
+          </Link>
+        </Alert>
+      )}
+      {pendingServiceChange && (
+        <Alert tone="info">{t('companyPortal.banners.pendingServiceChange')}</Alert>
+      )}
+    </div>
+  );
+}
+
+/** The page content with the banners above it. */
+function CompanyMain() {
+  return (
+    <>
+      <PortalBanners />
+      <Outlet />
+    </>
+  );
+}
+
 export function CompanyLayout() {
   const { t } = useTranslation();
   const { signOut, companyStatus } = useAuth();
@@ -82,6 +192,7 @@ export function CompanyLayout() {
       collapsed={collapsed}
       onToggle={toggle}
       mainClassName="pb-10"
+      content={<CompanyMain />}
       brand={
         <p className="-mt-3 mb-2 px-2 text-caption text-on-dark-muted">
           {t('companyPortal.brandLine')}
@@ -117,6 +228,10 @@ export function CompanyLayout() {
             </span>
           )}
           <LanguageSwitch />
+          <NotificationBell portal="company" />
+          <span className="hidden md:inline-flex">
+            <AvatarMenu onLogout={logout} />
+          </span>
         </>
       }
       mobile={

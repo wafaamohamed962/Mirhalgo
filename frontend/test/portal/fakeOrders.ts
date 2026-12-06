@@ -45,6 +45,12 @@ export function fakeOrder(record: OrderRecord, extra: Partial<FakeOrder> = {}): 
     completionMode: null,
     cancelledAt: null,
     cancelReason: null,
+    // MW_006
+    agreedTotal: null,
+    paymentStatus: 'not_required',
+    shipment: null,
+    review: null,
+    canReview: false,
     ...extra,
   };
 }
@@ -65,6 +71,9 @@ export function fakeOffer(
     submittedAt: '2026-11-30T10:00:00.000Z',
     updatedAt: null,
     rejectionReason: null,
+    validUntil: '2099-12-31',
+    terms: { included: [], excluded: [] },
+    withdrawalReason: null,
     company: null,
     inquiries: [],
     isNew: true,
@@ -244,11 +253,11 @@ export function seedDemoOrders(orderRecords: Record<string, FakeOrder>) {
     );
     if (status === 'offers_received') {
       order.offers = [
-        fakeOffer(`OF-${i}01`, 1, { egp: 52000 }, { seen: reference !== 'MG1012' }),
+        fakeOffer(`OF-${i}01`, 1, { egpMinor: 5_200_000 }, { seen: reference !== 'MG1012' }),
         fakeOffer(
           `OF-${i}02`,
           2,
-          { foreign: { amount: 1000, currency: 'USD' }, egp: 9000 },
+          { foreign: { amountMinor: 100_000, currency: 'USD' }, egpMinor: 900_000 },
           {
             seen: reference !== 'MG1012',
           },

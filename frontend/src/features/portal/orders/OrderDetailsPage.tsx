@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { Check } from 'lucide-react';
 import { canCancelOrder, type ClientOrderDetails, type UploadedFile } from '@mirhalgo/shared';
 import {
   Alert,
@@ -19,6 +18,7 @@ import { keys, useApiMutation, useOrder } from '../../../services/api/queries';
 import { useOrderSections } from '../../requests/useOrderSections';
 import { OrderStatusBadge } from '../components/StatusBadge';
 import { OffersPanel } from './OffersPanel';
+import { AgreedTotal, ReviewSection, TimelineWithMilestones } from './OrderExtras';
 import { CancelModal } from './OrderModals';
 
 const TABS = ['details', 'offers', 'timeline'] as const;
@@ -148,6 +148,7 @@ function DetailsPanel({ order }: { order: ClientOrderDetails }) {
                 <dd className="text-small font-semibold text-heading">{formatDate(at, true)}</dd>
               </div>
             ))}
+          <AgreedTotal order={order} />
         </dl>
       </section>
       {sections.map((section) => (
@@ -173,46 +174,9 @@ function DetailsPanel({ order }: { order: ClientOrderDetails }) {
           )}
         </section>
       ))}
+      <ReviewSection order={order} />
       <Actions order={order} />
     </div>
-  );
-}
-
-/** The real status history (MW_005 spec §6.2), oldest first. */
-function TimelinePanel({ order }: { order: ClientOrderDetails }) {
-  const { t } = useTranslation();
-  const { formatDate } = useDateFormat();
-  if (order.timeline.length === 0) {
-    return (
-      <p className="rounded-lg bg-white p-5 text-small text-muted shadow-md">
-        {t('portal.timeline.empty')}
-      </p>
-    );
-  }
-  return (
-    <ol className="flex flex-col rounded-lg bg-white p-5 shadow-md">
-      {order.timeline.map((entry, index) => (
-        <li key={`${entry.status}-${entry.at}`} className="relative flex gap-4 pb-6 last:pb-0">
-          {index < order.timeline.length - 1 && (
-            <span
-              aria-hidden="true"
-              className="absolute start-4 top-9 h-[calc(100%-2.25rem)] w-0.5 bg-blue-600"
-            />
-          )}
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-full border-2 border-blue-600 bg-blue-600 text-white">
-            <Check aria-hidden="true" className="size-4" />
-          </span>
-          <div className="pt-1.5">
-            <p className="text-small font-semibold text-heading">
-              {t(`portal.timeline.${entry.status}`)}
-            </p>
-            <p className="text-caption text-muted">
-              <time dateTime={entry.at}>{formatDate(entry.at, true)}</time>
-            </p>
-          </div>
-        </li>
-      ))}
-    </ol>
   );
 }
 
@@ -254,7 +218,7 @@ export default function OrderDetailsPage() {
             <div {...tabPanelProps('order', tab)}>
               {tab === 'details' && <DetailsPanel order={data} />}
               {tab === 'offers' && <OffersPanel order={data} />}
-              {tab === 'timeline' && <TimelinePanel order={data} />}
+              {tab === 'timeline' && <TimelineWithMilestones order={data} />}
             </div>
           </>
         )}

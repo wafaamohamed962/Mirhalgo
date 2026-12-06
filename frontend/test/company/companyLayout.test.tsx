@@ -28,18 +28,24 @@ beforeEach(() => {
 const sidebar = () => within(screen.getAllByRole('navigation', { name: 'Company portal' })[0]!);
 
 describe('layout', () => {
-  it('sidebar: brand, the 6 sections in order, 3 count badges with their meaning', async () => {
+  it('sidebar: brand, the 10 sections of an owner in order, count badges with their meaning', async () => {
     const { counts } = await companyFetch<CompanyDashboard>('/dashboard');
     renderCompany('/company/overview');
     expect(screen.getByText('MirhalGo — Partner Companies Portal')).toBeInTheDocument();
+    // MW_006 §1: the sections appear once the member's role is known (GET /company/me)
+    await sidebar().findByRole('link', { name: /Shipments/ }, { timeout: 5000 });
     const links = sidebar().getAllByRole('link');
     expect(links.map((l) => l.getAttribute('href'))).toEqual([
       '/company/overview',
       '/company/requests',
       '/company/offers',
+      '/company/shipments',
       '/company/competitors',
       '/company/inquiries',
+      '/company/reviews',
+      '/company/reports',
       '/company/settings',
+      '/company/support',
     ]);
     // the counts come from GET /company/dashboard (the counts block of the real API)
     expect(
@@ -112,7 +118,7 @@ describe('layout', () => {
     renderCompany('/company/overview');
     await user.click(screen.getByRole('button', { name: 'Open the menu' }));
     const drawer = screen.getByRole('dialog', { name: 'Menu' });
-    expect(within(drawer).getAllByRole('link')).toHaveLength(6);
+    expect(within(drawer).getAllByRole('link')).toHaveLength(10);
     expect(within(drawer).getByRole('button', { name: 'Log out' })).toBeInTheDocument();
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -202,17 +208,23 @@ describe('money (one shared formatter, spec B5 format in the company portal)', (
       }).format(38500),
     );
 
+    // MW_006 §12.1: totals arrive in minor units and go through the shared money utility
     const total = renderHook(() => useOfferTotal());
-    expect(total.result.current({ foreign: { amount: 1000, currency: 'USD' }, egp: 38000 })).toBe(
-      '1,000 USD + 38,000 EGP',
-    );
+    const dual = {
+      foreign: { amountMinor: 100_000, currency: 'USD' as const },
+      egpMinor: 3_800_000,
+    };
+    expect(total.result.current(dual)).toBe('1,000 USD + 38,000 EGP');
     await act(() => i18n.changeLanguage('ar'));
     total.rerender();
-    expect(total.result.current({ foreign: { amount: 1000, currency: 'USD' }, egp: 38000 })).toBe(
-      '1,000 دولار + 38,000 جنيه',
+    expect(total.result.current(dual)).toBe('1,000 دولار + 38,000 جنيه');
+    expect(total.result.current({ egpMinor: 520_000 })).toBe('5,200 جنيه');
+    expect(total.result.current({ foreign: { amountMinor: 1250, currency: 'EUR' } })).toBe(
+      '12.50 يورو',
     );
-    expect(total.result.current({ egp: 5200 })).toBe('5,200 جنيه');
-    expect(total.result.current({ foreign: { amount: 12.5, currency: 'EUR' } })).toBe('12.5 يورو');
+    expect(total.result.current({ foreign: { amountMinor: 7500, currency: 'SAR' } })).toBe(
+      '75 ريال سعودي',
+    );
     await act(() => i18n.changeLanguage('en'));
   });
 });

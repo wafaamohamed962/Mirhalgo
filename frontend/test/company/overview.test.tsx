@@ -3,10 +3,11 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { CompanyDashboard, CompanyRequest } from '@mirhalgo/shared';
+import { cairoDatePlus } from '@mirhalgo/shared';
 import i18n from '../../src/i18n';
 import OverviewPage from '../../src/features/companyPortal/pages/OverviewPage';
 import { relativeTime } from '../../src/lib/relativeTime';
-import { SELF_ID } from '../../src/mocks/company/fixtures';
+import { SELF_ID } from './fixtures';
 import { companyFetch, fakeApi, renderCompany, resetCompanyMocks, server } from './renderCompany';
 
 /*
@@ -147,12 +148,17 @@ describe('Overview', { timeout: 20_000 }, () => {
   });
 
   it('a submitted offer is first in the latest offers and the log', async () => {
-    const domestic = (await companyFetch<CompanyRequest[]>('/requests')).find(
-      (r) => r.category === 'domestic_land',
-    )!;
+    const domestic = (
+      await companyFetch<CompanyRequestPage>('/requests').then((page) => page.items)
+    ).find((r) => r.category === 'domestic_land')!;
     const offer = await companyFetch<{ id: string }>(`/requests/${domestic.id}/offers`, {
       method: 'POST',
-      body: JSON.stringify({ template: 'domestic_land', details: {}, total: { egp: 4200 } }),
+      body: JSON.stringify({
+        template: 'domestic_land',
+        details: {},
+        total: { egp: 4200 },
+        validUntil: cairoDatePlus(7),
+      }),
     });
     renderOverview();
     const offers = await block('Our latest offers');
@@ -213,7 +219,11 @@ describe('Overview', { timeout: 20_000 }, () => {
     fakeApi().helpers.setOfferSubmission('suspended');
     renderOverview();
     expect(
-      await screen.findByText(/suspended offer submission for your account/, {}, { timeout: 5000 }),
+      await screen.findByText(
+        /Offer submission is suspended by the administration/,
+        {},
+        { timeout: 5000 },
+      ),
     ).toBeInTheDocument();
     const requests = await block('Requests awaiting our offer');
     const buttons = await requests.findAllByRole('button', { name: 'Submit offer' });

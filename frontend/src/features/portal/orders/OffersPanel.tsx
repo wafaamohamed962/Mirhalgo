@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Clock, Columns3, LayoutList, MessageSquare } from 'lucide-react';
+import { Clock, Columns3, LayoutList, MessageSquare, Paperclip } from 'lucide-react';
 import {
+  cairoToday,
   isOrderOpen,
   type ClientOffer,
   type ClientOrderDetails,
@@ -12,10 +13,11 @@ import '../../../i18n/company'; // the offer template field labels (shared with 
 import { Alert, Button, ConfirmDialog, EmptyState } from '../../../components/ui';
 import { useDateFormat } from '../../../lib/dateFormat';
 import { cn } from '../../../lib/utils';
-import { ordersApi } from '../../../services/api/orders';
+import { openFile, ordersApi } from '../../../services/api/orders';
 import { keys, useApiMutation } from '../../../services/api/queries';
 import { useOfferTotal } from '../../companyPortal/companyFormat';
 import { useOfferRows } from '../../companyPortal/offers/useOfferRows';
+import { OfferTermsView } from '../../companyPortal/offers/OfferTermsView';
 import { usePartnerName } from '../components/companyIdentity';
 import { StatusPill, type StatusTone } from '../components/StatusBadge';
 import { QuestionModal, RejectModal } from './OrderModals';
@@ -36,6 +38,8 @@ const TONES: Record<OfferStatus, StatusTone> = {
   rejected: 'error',
   not_selected: 'muted',
   order_cancelled: 'muted',
+  withdrawn: 'muted',
+  expired: 'muted',
 };
 
 const canAsk = (order: ClientOrderDetails, offer: ClientOffer) =>
@@ -70,7 +74,7 @@ function Winner({ company }: { company: WinnerCompany }) {
   );
 }
 
-function Questions({ offer }: { offer: ClientOffer }) {
+function Questions({ offer, reference }: { offer: ClientOffer; reference: string }) {
   const { t } = useTranslation();
   const { formatDate } = useDateFormat();
   if (offer.inquiries.length === 0) return null;
@@ -97,6 +101,16 @@ function Questions({ offer }: { offer: ClientOffer }) {
                 <p dir="auto" className="whitespace-pre-line text-body">
                   {inquiry.reply.text}
                 </p>
+                {inquiry.reply.attachment && (
+                  <button
+                    type="button"
+                    onClick={() => void openFile(reference, inquiry.reply!.attachment!.id)}
+                    className="inline-flex items-center gap-1 text-small font-semibold text-link"
+                  >
+                    <Paperclip aria-hidden="true" className="size-4" />
+                    {inquiry.reply.attachment.name}
+                  </button>
+                )}
                 <span className="text-caption text-muted">
                   {formatDate(inquiry.reply.sentAt, true)}
                 </span>
@@ -127,7 +141,10 @@ function OfferCard({
   const partnerName = usePartnerName();
   const total = useOfferTotal();
   const rows = useOfferRows()(offer);
-  const decidable = isOrderOpen(order.status) && offer.status === 'submitted';
+  // MW_006 §2.3: an offer past its validity date cannot be accepted (the server refuses too)
+  const pastValidity =
+    offer.status === 'submitted' && Boolean(offer.validUntil && offer.validUntil < cairoToday());
+  const decidable = isOrderOpen(order.status) && offer.status === 'submitted' && !pastValidity;
 
   return (
     <article
@@ -170,7 +187,21 @@ function OfferCard({
             {t('portal.offers.updated')}
           </span>
         )}
+        {offer.validUntil && offer.status === 'submitted' && (
+          <span>{t('portal.offers.validUntil', { date: formatDate(offer.validUntil) })}</span>
+        )}
       </p>
+      {(offer.status === 'expired' || pastValidity) && (
+        <p className="rounded-sm bg-amber-50 p-3 text-small text-amber-800">
+          {t('portal.offers.expiredNote')}
+        </p>
+      )}
+      {offer.status === 'withdrawn' && (
+        <p className="rounded-sm bg-slate-50 p-3 text-small text-body">
+          <span className="font-semibold">{t('portal.offers.withdrawnNote')}</span>
+          {offer.withdrawalReason && `: ${offer.withdrawalReason}`}
+        </p>
+      )}
       {rows.length ? (
         <dl className="grid gap-x-4 gap-y-2 rounded-sm bg-slate-50 p-3 sm:grid-cols-2">
           {rows.map((row) => (
@@ -185,13 +216,14 @@ function OfferCard({
       ) : (
         <p className="text-small text-muted">{t('portal.offers.noDetails')}</p>
       )}
+      <OfferTermsView terms={offer.terms} />
       {offer.status === 'rejected' && offer.rejectionReason && (
         <p className="rounded-sm bg-red-50 p-3 text-small text-red-700">
           <span className="font-semibold">{t('portal.offers.rejectionReason')}: </span>
           {offer.rejectionReason}
         </p>
       )}
-      <Questions offer={offer} />
+      <Questions offer={offer} reference={order.reference} />
       <div className="mt-auto flex flex-wrap gap-2">
         {decidable && (
           <>

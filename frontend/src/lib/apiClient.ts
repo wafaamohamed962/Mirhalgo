@@ -105,3 +105,55 @@ export function errorKey(error: unknown): `errors.${ErrorCode}` {
   if (error instanceof ConfigError) return 'errors.CONFIG_MISSING';
   return `errors.${error instanceof ApiRequestError ? error.code : 'INTERNAL'}`;
 }
+
+/**
+ * MW_006: an authenticated file download (report CSV). The response is saved with the server's
+ * file name when it sends one, else `fallbackName`.
+ */
+export async function apiDownload(path: `/${string}`, fallbackName: string): Promise<void> {
+  assertConfigured(missingApiEnv);
+  const token = await accessToken();
+  let response: Response;
+  try {
+    response = await fetch(`${env.apiUrl}/api${path}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+  } catch {
+    throw new ApiRequestError('NETWORK_ERROR', 'Network error', 0);
+  }
+  if (!response.ok) {
+    const json = (await response.json().catch(() => null)) as ApiResponse<never> | null;
+    unwrap(json, response.status);
+  }
+  const name =
+    /filename="?([^";]+)"?/.exec(response.headers.get('content-disposition') ?? '')?.[1] ??
+    fallbackName;
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** MW_006: an authenticated multipart request without upload progress (files + text fields). */
+export async function apiForm<T>(
+  method: 'POST' | 'PATCH',
+  path: `/${string}`,
+  body: FormData,
+): Promise<T> {
+  assertConfigured(missingApiEnv);
+  const token = await accessToken();
+  let response: Response;
+  try {
+    response = await fetch(`${env.apiUrl}/api${path}`, {
+      method,
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body,
+    });
+  } catch {
+    throw new ApiRequestError('NETWORK_ERROR', 'Network error', 0);
+  }
+  const json = (await response.json().catch(() => null)) as ApiResponse<T> | null;
+  return unwrap(json, response.status);
+}

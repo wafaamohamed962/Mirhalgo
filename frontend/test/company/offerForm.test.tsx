@@ -15,7 +15,7 @@ beforeEach(() => {
 });
 
 async function openRequest(category: string) {
-  const requests = await companyFetch<CompanyRequest[]>('/requests');
+  const requests = await companyFetch<CompanyRequestPage>('/requests').then((page) => page.items);
   return requests.find((r) => r.category === category)!;
 }
 const renderForm = (orderId: string) =>
@@ -56,7 +56,7 @@ describe('offer form', { timeout: 20_000 }, () => {
     expect(newest).toMatchObject({
       orderId: request.id,
       status: 'submitted',
-      total: { egp: 7500 },
+      total: { egpMinor: 750_000 },
       details: { transitDays: 2 },
     });
     const table = within(await screen.findByRole('table'));
@@ -79,7 +79,9 @@ describe('offer form', { timeout: 20_000 }, () => {
     await user.selectOptions(form.getAllByRole('combobox', { name: 'Currency' }).at(-1)!, 'EUR');
     await user.click(form.getByRole('button', { name: 'Send offer' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect((await ourOffers())[0]!.total).toEqual({ foreign: { amount: 1000, currency: 'EUR' } });
+    expect((await ourOffers())[0]!.total).toEqual({
+      foreign: { amountMinor: 100_000, currency: 'EUR' },
+    });
   });
 
   it('field rules: days 1–365, no past date, positive amounts', async () => {
@@ -171,13 +173,13 @@ describe('edit offer', { timeout: 20_000 }, () => {
     const form = await offerForm(`Edit offer ${offer.id}`);
     expect(form.getByText(/edited while it awaits the client response/)).toBeInTheDocument();
     const egp = form.getByLabelText(/Amount in Egyptian pounds/);
-    expect(egp).toHaveValue(String(offer.total.egp));
+    expect(egp).toHaveValue(String(offer.total.egpMinor! / 100));
     await user.clear(egp);
     await user.type(egp, '15000');
     await user.click(form.getByRole('button', { name: 'Save changes' }));
     await waitFor(() => expect(closed).toEqual(['closed']));
     const saved = (await ourOffers()).find((o) => o.id === offer.id)!;
-    expect(saved).toMatchObject({ status: 'submitted', total: { egp: 15000 } });
+    expect(saved).toMatchObject({ status: 'submitted', total: { egpMinor: 1_500_000 } });
   });
 
   it('suspended: editing is blocked too (the form explains it, Save is disabled)', async () => {

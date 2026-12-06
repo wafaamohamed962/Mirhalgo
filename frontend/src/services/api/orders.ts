@@ -12,6 +12,7 @@ import type {
   ServiceType,
   UploadedFile,
 } from '@mirhalgo/shared';
+import type { ClientReview, OrderReviewInput } from '@mirhalgo/shared';
 import { apiRequest, apiUpload } from '../../lib/apiClient';
 
 /*
@@ -76,4 +77,28 @@ export const ordersApi = {
   cancelOrder: (reference: string, reason: string) =>
     action(`${path(reference)}/cancel`, { reason }),
   confirmReceipt: (reference: string) => action(`${path(reference)}/confirm-receipt`),
+  // MW_006 §6.1: the review of the winning company (once, editable for 14 days)
+  submitReview: (reference: string, input: OrderReviewInput) =>
+    apiRequest<ClientReview>('POST', `/orders/${path(reference)}/review`, {
+      body: input,
+      auth: true,
+    }),
+  updateReview: (reference: string, input: OrderReviewInput) =>
+    apiRequest<ClientReview>('PATCH', `/orders/${path(reference)}/review`, {
+      body: input,
+      auth: true,
+    }),
+  /** A shared shipment file or a reply's file: a 5-minute signed URL. */
+  fileUrl: (reference: string, fileId: string) =>
+    apiRequest<{ url: string; expiresIn: number }>(
+      'GET',
+      `/orders/${path(reference)}/files/${path(fileId)}`,
+      auth,
+    ),
 };
+
+/** Opens a file of the client's own order in a new tab. */
+export async function openFile(reference: string, fileId: string) {
+  const { url } = await ordersApi.fileUrl(reference, fileId);
+  window.open(url, '_blank', 'noopener,noreferrer');
+}

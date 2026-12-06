@@ -16,7 +16,7 @@ describe('no raw HTML', () => {
     const sources = [
       ...files('src/features/companyPortal'),
       ...files('src/components/portal'),
-      ...files('src/mocks/company'),
+      ...files('src/features/notifications'),
     ];
     expect(sources.length).toBeGreaterThan(20);
     for (const file of sources)

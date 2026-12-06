@@ -2,7 +2,6 @@ import { StrictMode, type ReactNode } from 'react';
 import { configure, render } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryRouter, Navigate, RouterProvider } from 'react-router';
-import { getResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import type { Session } from '@supabase/supabase-js';
 import { vi } from 'vitest';
@@ -14,16 +13,16 @@ import InquiriesPage from '../../src/features/companyPortal/pages/InquiriesPage'
 import OffersPage from '../../src/features/companyPortal/pages/OffersPage';
 import OverviewPage from '../../src/features/companyPortal/pages/OverviewPage';
 import RequestsPage from '../../src/features/companyPortal/pages/RequestsPage';
-import SettingsPage from '../../src/features/companyPortal/pages/SettingsPage';
-import { createCompanyStore, type KeyValueStorage } from '../../src/mocks/company/db';
-import { createCompanyHandlers } from '../../src/mocks/company/handlers';
+import SettingsPage from '../../src/features/companyPortal/settings/SettingsPage';
+import ShipmentsPage from '../../src/features/companyPortal/pages/ShipmentsPage';
+import ReviewsPage from '../../src/features/companyPortal/pages/ReviewsPage';
+import SupportPage from '../../src/features/companyPortal/pages/SupportPage';
 import { createFakeCompanyApi, type FakeCompanyApi } from './fakeCompanyApi';
 
 /*
  * Company portal test harness (MW_004 B2+, MW_005): the real layout and pages over
  * - a fake of the REAL company API (fakeCompanyApi.ts: dashboard, requests, offers, inquiries),
- * - the mocks that stay in the app for the out-of-scope parts (competitors, settings saves),
- * like the customer portal's renderPortal.
+ * MW_006: no mocks remain in the company portal; every section uses the fake real API.
  */
 
 export const ACCOUNT_ID = 'company-a';
@@ -51,16 +50,6 @@ export async function companyFetch<T>(path: string, init: RequestInit = {}): Pro
   return ((await response.json()) as { data: T }).data;
 }
 
-/** In-memory localStorage stand-in for the mock state (the page's localStorage stays free). */
-export function memoryStorage(): KeyValueStorage {
-  const data = new Map<string, string>();
-  return {
-    getItem: (key) => data.get(key) ?? null,
-    setItem: (key, value) => void data.set(key, value),
-    removeItem: (key) => void data.delete(key),
-  };
-}
-
 let current: FakeCompanyApi | null = null;
 /** The fake real API of the current test: its state and the client / admin helpers. */
 export function fakeApi(): FakeCompanyApi {
@@ -68,42 +57,10 @@ export function fakeApi(): FakeCompanyApi {
   return current;
 }
 
-/**
- * The company mocks read the real account with msw bypass(), which skips every handler (it
- * would go to the network). In tests the fake real API answers that one call directly, like
- * the backend behind the service worker would.
- */
-let wrappedFetch: typeof fetch | null = null;
-function answerBypassedAccount() {
-  if (globalThis.fetch === wrappedFetch) return;
-  const next = globalThis.fetch;
-  wrappedFetch = (input, init) => {
-    if (
-      input instanceof Request &&
-      (input.headers.get('accept') ?? '').includes('msw/passthrough')
-    ) {
-      if (new URL(input.url).pathname.endsWith('/api/company/me')) {
-        const authorization = input.headers.get('authorization') ?? '';
-        return getResponse(
-          fakeApi().handlers,
-          new Request(input.url, { headers: { authorization } }),
-        ).then((response) => response ?? new Response(null, { status: 404 }));
-      }
-    }
-    return next(input, init);
-  };
-  globalThis.fetch = wrappedFetch;
-}
-
 /** Fresh fake API + mock state for each test (call after server.listen()). */
 export function resetCompanyMocks() {
   current = createFakeCompanyApi();
-  // like the browser: the app's mocks (service worker) first, the real API (the fake) behind
-  server.resetHandlers(
-    ...createCompanyHandlers(createCompanyStore(memoryStorage()), { latency: 0 }),
-    ...current.handlers,
-  );
-  answerBypassedAccount();
+  server.resetHandlers(...current.handlers);
 }
 
 /** A stored supabase-js session, so apiRequest sends the company's Bearer token. */
@@ -141,7 +98,10 @@ const PAGES: Record<string, ReactNode> = {
   offers: <OffersPage />,
   competitors: <CompetitorsPage />,
   inquiries: <InquiriesPage />,
-  settings: <SettingsPage />,
+  shipments: <ShipmentsPage />,
+  reviews: <ReviewsPage />,
+  support: <SupportPage />,
+  'settings/:section?': <SettingsPage />,
 };
 
 /** The company portal at `path`; `pages` can replace a section's page (e.g. a lone modal). */
@@ -157,7 +117,7 @@ export function renderCompany(path: string, pages: Record<string, ReactNode> = {
           ...Object.keys(PAGES).map((section) => ({
             path: section,
             element: pages[section] ?? PAGES[section],
-            handle: { title: section },
+            handle: { title: section.split('/')[0] },
           })),
         ],
       },

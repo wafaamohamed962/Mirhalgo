@@ -23,6 +23,14 @@ import RequestSuccessPage from '../../src/features/requests/RequestSuccessPage';
 import { createMockDb, type MockDb } from '../../src/mocks/db';
 import { referenceResponse } from '../referenceFixtures';
 import { createOrdersApi, fakeOrder, type FakeOrder } from './fakeOrders';
+import {
+  createNotificationsApi,
+  fakeNotificationRows,
+  type FakeNotifications,
+} from './fakeNotifications';
+
+/** The real notifications API of the current test (MW_006). */
+export const notificationsState: FakeNotifications = { rows: [] };
 import { createHandlers } from '../../src/mocks/handlers';
 
 /** One MSW server for the portal tests; each test gets a fresh mock db (see resetPortalDb). */
@@ -152,10 +160,12 @@ export function resetPortalDb() {
       { service: 'international', updatedAt: new Date(Date.now() - 7_200_000).toISOString() },
     ],
   };
+  notificationsState.rows = fakeNotificationRows();
   server.resetHandlers(
     ...supabaseHandlers,
     ...realApiHandlers,
     ...createOrdersApi(orderRecords),
+    ...createNotificationsApi(notificationsState),
     ...createHandlers(db, { latency: 0 }),
   );
 }

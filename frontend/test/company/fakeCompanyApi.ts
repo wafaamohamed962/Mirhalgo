@@ -4,6 +4,10 @@ import {
   COMPANY_OFFER_FILTERS,
   DASHBOARD_RANGES,
   OVERVIEW_LIMITS,
+  REQUESTS_PAGE_SIZE,
+  ROLE_PERMISSIONS,
+  type MemberRole,
+  type OfferTerms,
   TEMPLATE_OF,
   categoryOf,
   inquiryReplySchema,
@@ -30,7 +34,7 @@ import {
   type Order,
   type OrderStatus,
 } from '@mirhalgo/shared';
-import { COMPANIES, SELF_ID, buildFixtures } from '../../src/mocks/company/fixtures';
+import { COMPANIES, SELF_ID, buildFixtures } from './fixtures';
 
 /*
  * A test-only stand-in for the REAL company API (MW_005, backend/src/services/companyPortal.ts
@@ -70,6 +74,10 @@ export type FakeOffer = {
   editedAt: string | null;
   decidedAt: string | null;
   rejectionReason: string | null;
+  /** MW_006 */
+  validUntil: string;
+  terms: OfferTerms;
+  withdrawalReason: string | null;
 };
 
 export type FakeInquiry = {
@@ -78,7 +86,12 @@ export type FakeInquiry = {
   offerId: string;
   question: string;
   createdAt: string;
-  reply: { text: string; sentAt: string } | null;
+  reply: {
+    text: string;
+    sentAt: string;
+    by: string | null;
+    attachment: { name: string } | null;
+  } | null;
 };
 
 const HOUR = 3_600_000;
@@ -121,6 +134,9 @@ function buildState(now: number) {
     editedAt: o.updatedAt === o.createdAt ? null : o.updatedAt,
     decidedAt: o.status === 'submitted' ? null : iso(Date.parse(o.createdAt) + 24 * HOUR),
     rejectionReason: o.rejectionReason,
+    validUntil: o.validUntil,
+    terms: o.terms,
+    withdrawalReason: null,
   }));
   const orders: FakeOrder[] = data.orders.map((o) => {
     const hasOffers = offers.some((f) => f.orderId === o.id);
@@ -156,7 +172,7 @@ function buildState(now: number) {
     offerId: offers.find((o) => o.orderId === i.orderId && o.companyId === SELF_ID)!.id,
     question: i.question,
     createdAt: i.createdAt,
-    reply: i.reply,
+    reply: i.reply && { ...i.reply, by: null, attachment: null },
   }));
 
   const events: Array<Omit<ActivityEntry, 'id'>> = [];
@@ -205,6 +221,11 @@ function buildState(now: number) {
 
   return {
     offerSubmission: 'allowed' as OfferSubmissionStatus,
+    /** MW_006: the logged-in member's role (tests switch it). */
+    role: 'owner' as MemberRole,
+    hidden: new Set<string>(),
+    hideOffers: false,
+    quickReplies: [] as Array<{ id: string; title: string; text: string }>,
     orders,
     offers,
     inquiries,
@@ -241,6 +262,7 @@ export function createFakeCompanyApi(now = Date.now()) {
     offersCount: state.offers.filter((o) => o.orderId === order.id).length,
     ourOffersCount: ours(order.id).length,
     isNew: order.firstViewedAt === null,
+    hidden: state.hidden.has(order.id),
   });
 
   const offerView = (offer: FakeOffer): CompanyOffer => {
@@ -258,6 +280,11 @@ export function createFakeCompanyApi(now = Date.now()) {
       updatedAt: offer.editedAt ?? offer.createdAt,
       decidedAt: offer.decidedAt,
       rejectionReason: offer.rejectionReason,
+      validUntil: offer.validUntil,
+      terms: offer.terms,
+      submittedBy: 'Omar Adel',
+      withdrawalReason: offer.withdrawalReason,
+      orderOpen: isOrderOpen(order.status),
     };
   };
 
@@ -288,7 +315,15 @@ export function createFakeCompanyApi(now = Date.now()) {
     internationalScope: 'both',
     accountStatus: 'approved',
     offerSubmission: state.offerSubmission,
-    hideOffers: false,
+    suspensionReason: state.offerSubmission === 'suspended' ? 'administration' : null,
+    hideOffers: state.hideOffers,
+    member: {
+      id: accountId,
+      name: 'Omar Adel',
+      email,
+      role: state.role,
+      permissions: [...ROLE_PERMISSIONS[state.role]],
+    },
   });
 
   const openRequests = () =>
@@ -308,7 +343,7 @@ export function createFakeCompanyApi(now = Date.now()) {
     const mine = ours();
     const inPeriod = mine.filter((o) => Date.parse(o.createdAt) >= from);
     const requests = openRequests();
-    const awaitingOffer = requests.filter((r) => r.ourOffersCount === 0);
+    const awaitingOffer = requests.filter((r) => r.ourOffersCount === 0 && !r.hidden);
     const awaiting = newest(state.inquiries.filter((i) => !i.reply));
     return {
       range,
@@ -329,6 +364,24 @@ export function createFakeCompanyApi(now = Date.now()) {
         requestsWithoutOffer: awaitingOffer.length,
         offersUnderReview: mine.filter((o) => o.status === 'submitted').length,
         inquiriesAwaiting: awaiting.length,
+        shipmentsNeedingUpdate: 0,
+        newReviews: 0,
+        settingsAlerts: 0,
+        repliedTickets: 0,
+        unreadNotifications: 0,
+      },
+      extras: {
+        activeShipments: mine.filter(
+          (o) => o.status === 'accepted' && orderOf(o.orderId)!.status === 'in_progress',
+        ).length,
+        averageRating: null,
+        reviewsCount: 0,
+        documentsExpiringSoon: 0,
+        banners: {
+          offersSuspended: state.offerSubmission === 'suspended' ? 'administration' : null,
+          documentExpired: false,
+          pendingServiceChange: false,
+        },
       },
       offerSubmission: state.offerSubmission,
       awaitingOffer: awaitingOffer.slice(0, OVERVIEW_LIMITS.awaitingOffer),
@@ -389,7 +442,114 @@ export function createFakeCompanyApi(now = Date.now()) {
 
     http.get(
       api('/requests'),
-      route(() => ok(openRequests())),
+      route((_ctx, request) => {
+        const params = new URL(request.url).searchParams;
+        const q = params.get('q')?.toLowerCase();
+        const hidden = params.get('hidden') === 'true';
+        const page = Number(params.get('page') ?? 1);
+        const all = openRequests();
+        const shown = all.filter(
+          (r) => r.hidden === hidden && (!q || r.id.toLowerCase().includes(q)),
+        );
+        if (params.get('sort') === 'oldest') shown.reverse();
+        return ok({
+          items: shown.slice((page - 1) * REQUESTS_PAGE_SIZE, page * REQUESTS_PAGE_SIZE),
+          total: shown.length,
+          page,
+          pageSize: REQUESTS_PAGE_SIZE,
+          hiddenCount: all.filter((r) => r.hidden).length,
+        });
+      }),
+    ),
+    http.post(
+      api('/requests/:id/hide'),
+      route((_ctx, _request, { id }) => {
+        state.hidden.add(id!);
+        return ok({ id, hidden: true });
+      }),
+    ),
+    http.delete(
+      api('/requests/:id/hide'),
+      route((_ctx, _request, { id }) => {
+        state.hidden.delete(id!);
+        return ok({ id, hidden: false });
+      }),
+    ),
+    http.get(
+      api('/settings/preferences'),
+      route(() =>
+        ok({
+          preferences: { language: 'ar', defaultCurrency: 'EGP', defaultValidityDays: 7 },
+          quickReplies: state.quickReplies,
+        }),
+      ),
+    ),
+    http.get(
+      api('/competitors'),
+      route(() => {
+        const rows = [
+          ...new Set(state.offers.filter((o) => o.companyId !== SELF_ID).map((o) => o.orderId)),
+        ]
+          .map((orderId) => orderOf(orderId)!)
+          .filter((order) => order.matched)
+          .map((order) => {
+            const others = state.offers.filter(
+              (o) => o.orderId === order.id && o.companyId !== SELF_ID,
+            );
+            const hiddenCompanies = new Set(
+              others
+                .filter((o) => COMPANIES.find((c) => c.id === o.companyId)?.hideOffers)
+                .map((o) => o.companyId),
+            );
+            return {
+              orderId: order.id,
+              category: categoryOf(order.order),
+              service: order.order.service,
+              ours: ours(order.id).map((o) => ({ id: o.id, status: o.status, total: o.total })),
+              visibleCount: others.filter((o) => !hiddenCompanies.has(o.companyId)).length,
+              hiddenCount: hiddenCompanies.size,
+            };
+          });
+        return ok(rows);
+      }),
+    ),
+    http.get(
+      api('/competitors/:orderId'),
+      route((_ctx, _request, { orderId }) => {
+        const order = orderOf(orderId!);
+        if (!order?.matched) return fail(404, 'NOT_FOUND');
+        const others = state.offers.filter(
+          (o) => o.orderId === order.id && o.companyId !== SELF_ID,
+        );
+        const visible = others.filter(
+          (o) => !COMPANIES.find((c) => c.id === o.companyId)?.hideOffers,
+        );
+        const labels = [
+          ...new Set(
+            [...visible]
+              .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+              .map((o) => o.companyId),
+          ),
+        ];
+        return ok({
+          orderId: order.id,
+          category: categoryOf(order.order),
+          ours: ours(order.id).map(offerView),
+          competitors: visible.map((o) => ({
+            label: labels.indexOf(o.companyId) + 1,
+            status: o.status,
+            template: o.template,
+            createdAt: o.createdAt,
+            total: o.total,
+          })),
+          hiddenCount: new Set(others.filter((o) => !visible.includes(o)).map((o) => o.companyId))
+            .size,
+        });
+      }),
+    ),
+    http.get(
+      '*/api/notifications',
+      route(() => ok({ items: [], unread: 0, nextCursor: null })),
     ),
 
     http.get(
@@ -433,6 +593,9 @@ export function createFakeCompanyApi(now = Date.now()) {
           editedAt: null,
           decidedAt: null,
           rejectionReason: null,
+          validUntil: input.validUntil,
+          terms: input.terms,
+          withdrawalReason: null,
         };
         state.offers.push(offer);
         order.firstViewedAt ??= offer.createdAt;
@@ -465,9 +628,35 @@ export function createFakeCompanyApi(now = Date.now()) {
         Object.assign(offer, {
           details: input.details,
           total: input.total,
+          validUntil: input.validUntil,
+          terms: input.terms,
           editedAt: new Date().toISOString(),
         });
         log({ type: 'offer_updated', orderId: offer.orderId, offerId: offer.id });
+        return ok(offerView(offer));
+      }),
+    ),
+
+    http.post(
+      api('/offers/:id/withdraw'),
+      route(async (_ctx, request, { id }) => {
+        const offer = ours().find((o) => o.id === id);
+        if (!offer) return fail(404, 'NOT_FOUND');
+        if (offer.status !== 'submitted') return fail(409, 'OFFER_NOT_WITHDRAWABLE');
+        const body = (await request.json().catch(() => ({}))) as { reason?: string };
+        offer.status = 'withdrawn';
+        offer.decidedAt = new Date().toISOString();
+        offer.withdrawalReason = body.reason?.trim() || null;
+        log({ type: 'offer_withdrawn', orderId: offer.orderId, offerId: offer.id });
+        return ok(offerView(offer));
+      }),
+    ),
+    http.post(
+      api('/offers/:id/duplicate'),
+      route((_ctx, _request, { id }) => {
+        const offer = ours().find((o) => o.id === id);
+        if (!offer) return fail(404, 'NOT_FOUND');
+        if (!isOrderOpen(orderOf(offer.orderId)!.status)) return fail(409, 'ORDER_NOT_OPEN');
         return ok(offerView(offer));
       }),
     ),
@@ -502,9 +691,17 @@ export function createFakeCompanyApi(now = Date.now()) {
         const inquiry = state.inquiries.find((i) => i.id === id);
         if (!inquiry) return fail(404, 'NOT_FOUND');
         if (inquiry.reply) return fail(409, 'INQUIRY_ALREADY_REPLIED');
-        const input = await parse(request, inquiryReplySchema);
-        if (!input) return fail(400, 'VALIDATION_ERROR');
-        inquiry.reply = { text: input.reply, sentAt: new Date().toISOString() };
+        // MW_006 §2.4: multipart (the reply + an optional file)
+        const form = await request.formData().catch(() => null);
+        const result = inquiryReplySchema.safeParse({ reply: form?.get('reply') });
+        if (!result.success) return fail(400, 'VALIDATION_ERROR');
+        const file = form?.get('file');
+        inquiry.reply = {
+          text: result.data.reply,
+          sentAt: new Date().toISOString(),
+          by: 'Omar Adel',
+          attachment: file instanceof File ? { name: file.name } : null,
+        };
         log({ type: 'inquiry_replied', orderId: inquiry.orderId, inquiryId: inquiry.id });
         return ok(inquiryView(inquiry));
       }),
@@ -520,6 +717,10 @@ export function createFakeCompanyApi(now = Date.now()) {
   };
 
   const helpers = {
+    /** MW_006: act as another member role. */
+    setRole(role: MemberRole) {
+      state.role = role;
+    },
     /** approve-company --suspend / --allow */
     setOfferSubmission(status: OfferSubmissionStatus) {
       state.offerSubmission = status;
