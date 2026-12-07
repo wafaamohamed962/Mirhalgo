@@ -1,6 +1,12 @@
 import type { Page } from '@playwright/test';
 import { getResponse, type RequestHandler } from 'msw';
 import { createFakeCompanyApi } from '../test/company/fakeCompanyApi';
+import { createNotificationsFake } from '../test/company/fakeNotifications';
+import { createReportsFake } from '../test/company/fakeReports';
+import { createReviewsFake } from '../test/company/fakeReviews';
+import { createSettingsFake } from '../test/company/fakeSettings';
+import { createShipmentsFake } from '../test/company/fakeShipments';
+import { createSupportFake } from '../test/company/fakeSupport';
 import { createOrdersApi, seedDemoOrders, type FakeOrder } from '../test/portal/fakeOrders';
 import { createNotificationsApi, fakeNotificationRows } from '../test/portal/fakeNotifications';
 import {
@@ -30,11 +36,19 @@ async function serve(page: Page, handlers: RequestHandler[]) {
       }),
     );
     if (!response) return route.fallback();
+    // keep the fake's content type and bytes (JSON, or the reports' CSV with its BOM)
+    const headers: Record<string, string> = {
+      'access-control-allow-origin': '*',
+      'access-control-allow-headers': '*',
+      'access-control-expose-headers': 'content-disposition',
+    };
+    const disposition = response.headers.get('content-disposition');
+    if (disposition) headers['content-disposition'] = disposition;
     return route.fulfill({
       status: response.status,
-      contentType: 'application/json',
-      headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' },
-      body: await response.text(),
+      contentType: response.headers.get('content-type') ?? 'application/json',
+      headers,
+      body: Buffer.from(await response.arrayBuffer()),
     });
   });
 }
@@ -56,9 +70,22 @@ export async function mockOrdersApi(page: Page) {
   return orders;
 }
 
-/** The company API (overview, requests, offers, inquiries) over the MW_004 fixtures. */
+/**
+ * The company API over the MW_004 fixtures: overview, requests, offers, inquiries, competitors
+ * and, MW_006, one fake per area (shipments, reviews, reports, support, notifications,
+ * settings + team) sharing the base fake's state, like the unit-test harness (renderCompany).
+ * `areas` gives each area's state and helpers (e.g. to add notifications before a test).
+ */
 export async function mockCompanyApi(page: Page) {
   const fake = createFakeCompanyApi();
-  await serve(page, fake.handlers);
-  return fake;
+  const areas = {
+    shipments: createShipmentsFake(fake),
+    reviews: createReviewsFake(fake),
+    reports: createReportsFake(fake),
+    support: createSupportFake(fake),
+    notifications: createNotificationsFake(fake),
+    settings: createSettingsFake(fake),
+  };
+  await serve(page, [...fake.handlers, ...Object.values(areas).flatMap((area) => area.handlers)]);
+  return Object.assign(fake, { areas });
 }
