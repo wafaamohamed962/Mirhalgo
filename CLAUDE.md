@@ -16,7 +16,7 @@ Merge MW_005 before MW_006.
 - MW_002 came in through PR #1 (`d0b08be`).
 - `feature/mw-003` was merged with `--no-ff` (`b932487`): no conflicts, the merged tree is
   identical to `feature/mw-003`.
-- On `feature/mw-006` (2026-12-07): build, lint, shared 167 / backend 210 / frontend 305 tests and
+- On `feature/mw-006` (2026-12-07): build, lint, shared 167 / backend 213 / frontend 306 tests and
   E2E 115 (+3 viewport skips) pass.
 - The feature branches stay on GitHub. Local `feature/mw-002` has one commit more than
   `origin/feature/mw-002` (`6941628`, decisions 23–24); it is already in `main` through
@@ -1786,6 +1786,10 @@ order_cancelled`. Constants in `shared/src/marketplace.ts`; the DB enforces the 
   `mockCompanyApi` serves the area fakes (`areas`) and keeps content types (CSV). Full E2E: 115
   passed, 3 skipped (viewport-only tests).
 - Docs: README (MW_006 section, env vars), `.env.example`, `docs/payments.md`, `docs/MW_006-PR.md`.
+- Pre-push review (2026-12-07): `docs/MW_006-prepush-review.md` (not committed). Its S1–S3 are fixed in
+  `068b130`: the client's orders refresh on a Realtime notification; rate limits on the password-confirmed
+  routes (10 / 15 min, shared), shipment writes (60 / h) and support messages (30 / h). Unit totals: shared
+  167, backend 213, frontend 306.
 
 **Open (details in `docs/MW_006-PR.md`)**
 
