@@ -17,7 +17,7 @@ Merge MW_005 before MW_006.
 - `feature/mw-003` was merged with `--no-ff` (`b932487`): no conflicts, the merged tree is
   identical to `feature/mw-003`.
 - On `feature/mw-006` (2026-12-07): build, lint, shared 167 / backend 210 / frontend 305 tests and
-  E2E 97 (+3 viewport skips) pass.
+  E2E 115 (+3 viewport skips) pass.
 - The feature branches stay on GitHub. Local `feature/mw-002` has one commit more than
   `origin/feature/mw-002` (`6941628`, decisions 23–24); it is already in `main` through
   `feature/mw-003`.
@@ -1781,6 +1781,10 @@ order_cancelled`. Constants in `shared/src/marketplace.ts`; the DB enforces the 
   preferences, `b020e43` the client review form (14-day window).
 - Fixes: `0bc047b` shipment milestone select + Shipments subtitle, `d55ecf1` offer validity
   field (typed freely, 1–60 on blur / save), `9da5d08` E2E Settings URL.
+- E2E `d2b466c`: `e2e/portalCompanySections.spec.ts` (Shipments, Reviews, Reports, Settings, Team,
+  Notifications, Support flows + no overflow on 21 MW_006 pages in AR / EN, desktop + 360 px);
+  `mockCompanyApi` serves the area fakes (`areas`) and keeps content types (CSV). Full E2E: 115
+  passed, 3 skipped (viewport-only tests).
 - Docs: README (MW_006 section, env vars), `.env.example`, `docs/payments.md`, `docs/MW_006-PR.md`.
 
 **Open (details in `docs/MW_006-PR.md`)**
