@@ -3,9 +3,12 @@ import {
   CLIENT_ORDERS_PAGE_SIZE,
   CLIENT_ORDER_FILTERS,
   isOrderOpen,
+  orderReviewSchema,
+  REVIEW_RULES,
   type ClientOffer,
   type ClientOrderDetails,
   type ClientOrderSummary,
+  type ClientReview,
   type ErrorCode,
   type OfferTotal,
   type OrderRecord,
@@ -16,7 +19,8 @@ import {
  * Test stand-in for the REAL My Orders API (MW_005 spec §7.2): list, details (marks offers
  * seen), accept / reject / ask / cancel / confirm receipt, with the database rules (accept is
  * final and closes the others as "not selected", cancel only while open, confirm only when
- * delivered). The backend + SQL are tested in backend/ and on PGlite; this checks the UI.
+ * delivered) and the review (MW_006 §6.1: completed only, once, editable for 14 days). The
+ * backend + SQL are tested in backend/ and on PGlite; this checks the UI.
  */
 
 export type FakeOrder = ClientOrderDetails & { offers: Array<ClientOffer & { seen?: boolean }> };
@@ -143,6 +147,8 @@ export function createOrdersApi(orders: Record<string, FakeOrder>) {
       const order = find(params.reference);
       if (!order) return fail(404, 'NOT_FOUND');
       const response = structuredClone(order);
+      // as the real API: the prompt shows on a completed order that is not rated yet
+      response.canReview = order.status === 'completed' && order.review === null;
       response.offers = response.offers.map(({ seen, ...offer }) => ({ ...offer, isNew: !seen }));
       for (const offer of order.offers) offer.seen = true;
       return ok(response);
@@ -212,7 +218,65 @@ export function createOrdersApi(orders: Record<string, FakeOrder>) {
       move(order, 'completed');
       return result(order);
     }),
+
+    // MW_006 §6.1 (submit_review / update_review): the same rules and error codes
+    http.post('*/api/orders/:reference/review', async ({ params, request }) => {
+      const order = find(params.reference);
+      if (!order) return fail(404, 'NOT_FOUND');
+      const input = orderReviewSchema.safeParse(await request.json());
+      if (!input.success) return fail(400, 'VALIDATION_ERROR');
+      if (order.status !== 'completed') return fail(409, 'REVIEW_NOT_ALLOWED');
+      if (order.review) return fail(409, 'REVIEW_ALREADY_EXISTS');
+      const createdAt = now();
+      order.review = {
+        ...ratings(input.data),
+        createdAt,
+        editedAt: null,
+        editableUntil: new Date(
+          Date.parse(createdAt) + REVIEW_RULES.editDays * 86_400_000,
+        ).toISOString(),
+        reply: null,
+      };
+      return ok(order.review, 201);
+    }),
+
+    http.patch('*/api/orders/:reference/review', async ({ params, request }) => {
+      const order = find(params.reference);
+      if (!order?.review) return fail(404, 'NOT_FOUND');
+      const input = orderReviewSchema.safeParse(await request.json());
+      if (!input.success) return fail(400, 'VALIDATION_ERROR');
+      if (Date.parse(order.review.editableUntil) <= Date.now()) {
+        return fail(409, 'REVIEW_EDIT_CLOSED');
+      }
+      order.review = { ...order.review, ...ratings(input.data), editedAt: now() };
+      return ok(order.review);
+    }),
   ];
+}
+
+const ratings = (input: ReturnType<typeof orderReviewSchema.parse>) => ({
+  overall: input.overall,
+  communication: input.communication ?? null,
+  punctuality: input.punctuality ?? null,
+  value: input.value ?? null,
+  comment: input.comment ?? null,
+});
+
+/** A client review created `daysAgo` days ago (the 14-day edit window runs from creation). */
+export function fakeClientReview(daysAgo: number, extra: Partial<ClientReview> = {}): ClientReview {
+  const created = Date.now() - daysAgo * 86_400_000;
+  return {
+    overall: 4,
+    communication: null,
+    punctuality: null,
+    value: null,
+    comment: 'Good service.',
+    createdAt: new Date(created).toISOString(),
+    editedAt: null,
+    editableUntil: new Date(created + REVIEW_RULES.editDays * 86_400_000).toISOString(),
+    reply: null,
+    ...extra,
+  };
 }
 
 // ── demo data (unit tests and E2E) ───────────────────────────────────────────────────────

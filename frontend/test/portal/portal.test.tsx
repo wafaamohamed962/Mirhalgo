@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import { flags } from '../../src/lib/env';
-import { seedDemoOrders } from './fakeOrders';
+import { fakeClientReview, seedDemoOrders } from './fakeOrders';
 import {
   db,
   notificationsState,
@@ -311,6 +311,100 @@ describe('my orders (MW_005: real API)', () => {
     renderPortal('/app/orders/MG1012');
     expect(await main().findByRole('alert')).toHaveTextContent('Something went wrong');
     expect(main().getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+  });
+});
+
+describe('review of the winning company (MW_006 §6.1)', { timeout: 20_000 }, () => {
+  const reviewSection = async () =>
+    within(
+      (await main().findByRole('heading', { name: /How did the company do?|Your rating/ })).closest(
+        'section',
+      )!,
+    );
+
+  it('a completed order: rate once (overall required, sub-ratings + comment optional)', async () => {
+    const user = userEvent.setup();
+    renderPortal('/app/orders/MG1002'); // completed, not rated
+    const form = await reviewSection();
+    const send = form.getByRole('button', { name: 'Send rating' });
+    expect(send).toBeDisabled(); // the overall rating is required
+    await user.click(form.getByRole('radio', { name: 'Very good' }));
+    await user.selectOptions(form.getByLabelText('Communication'), '5');
+    await user.type(form.getByLabelText('Comment (optional)'), 'Fast and clear.');
+    await user.click(send);
+
+    // Sonner keeps toasts in a global store, so an earlier test's toast can still be listed
+    expect((await screen.findAllByText('Thank you for your rating.')).length).toBeGreaterThan(0);
+    const saved = await reviewSection();
+    expect(saved.getByRole('heading', { name: 'Your rating' })).toBeInTheDocument();
+    expect(saved.getByText('Rated 4 out of 5')).toBeInTheDocument();
+    expect(saved.getByText('Fast and clear.')).toBeInTheDocument();
+    expect(orderRecords.MG1002!.review).toMatchObject({
+      overall: 4,
+      communication: 5,
+      punctuality: null,
+      value: null,
+      comment: 'Fast and clear.',
+    });
+    // once only: the form does not come back, the rating can only be edited
+    expect(saved.queryByRole('button', { name: 'Send rating' })).not.toBeInTheDocument();
+    expect(saved.getByRole('button', { name: 'Edit rating' })).toBeInTheDocument();
+  });
+
+  it('no prompt before completion', async () => {
+    renderPortal('/app/orders/MG1009'); // in progress
+    expect(await main().findByRole('tab', { name: 'Timeline' })).toBeInTheDocument();
+    expect(
+      main().queryByRole('heading', { name: 'How did the company do?' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('edit within 14 days: the saved values are pre-filled and updated', async () => {
+    const user = userEvent.setup();
+    orderRecords.MG1002!.review = fakeClientReview(13, { overall: 3, punctuality: 2 });
+    renderPortal('/app/orders/MG1002');
+    const view = await reviewSection();
+    expect(view.getByText('Rated 3 out of 5')).toBeInTheDocument();
+    await user.click(view.getByRole('button', { name: 'Edit rating' }));
+
+    const form = await reviewSection();
+    expect(form.getByRole('radio', { name: 'Good' })).toBeChecked();
+    expect(form.getByLabelText('Punctuality')).toHaveValue('2');
+    expect(form.getByLabelText('Comment (optional)')).toHaveValue('Good service.');
+    await user.click(form.getByRole('radio', { name: 'Excellent' }));
+    await user.click(form.getByRole('button', { name: 'Send rating' }));
+
+    // Sonner keeps toasts in a global store, so an earlier test's toast can still be listed
+    expect((await screen.findAllByText('Thank you for your rating.')).length).toBeGreaterThan(0);
+    expect(await (await reviewSection()).findByText('Rated 5 out of 5')).toBeInTheDocument();
+    expect(orderRecords.MG1002!.review).toMatchObject({ overall: 5, punctuality: 2 });
+    expect(orderRecords.MG1002!.review!.editedAt).not.toBeNull();
+  });
+
+  it('after 14 days the rating is read-only (with the company reply)', async () => {
+    orderRecords.MG1002!.review = fakeClientReview(15, {
+      reply: { text: 'Thank you for your trust.', at: new Date().toISOString(), editedAt: null },
+    });
+    renderPortal('/app/orders/MG1002');
+    const view = await reviewSection();
+    expect(view.getByText('Rated 4 out of 5')).toBeInTheDocument();
+    expect(view.getByText("The company's reply")).toBeInTheDocument();
+    expect(view.getByText('Thank you for your trust.')).toBeInTheDocument();
+    expect(view.queryByRole('button', { name: 'Edit rating' })).not.toBeInTheDocument();
+  });
+
+  it('the window closing while the form is open: the server refuses, the error is shown', async () => {
+    const user = userEvent.setup();
+    orderRecords.MG1002!.review = fakeClientReview(13);
+    renderPortal('/app/orders/MG1002');
+    await user.click((await reviewSection()).getByRole('button', { name: 'Edit rating' }));
+    // the 14 days run out on the server before the client sends
+    orderRecords.MG1002!.review = fakeClientReview(15);
+    const form = await reviewSection();
+    await user.click(form.getByRole('radio', { name: 'Poor' }));
+    await user.click(form.getByRole('button', { name: 'Send rating' }));
+    expect(await screen.findByText('The 14-day edit period has ended.')).toBeInTheDocument();
+    expect(orderRecords.MG1002!.review!.overall).toBe(4);
   });
 });
 
