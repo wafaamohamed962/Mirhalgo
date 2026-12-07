@@ -125,7 +125,7 @@ test('Back returns to the previous section, else Overview; customer URLs bounce 
   await openSection(page, isMobile, /^Available requests/);
   await expect(page).toHaveURL('/company/requests');
   await openSection(page, isMobile, /^Account settings/);
-  await expect(page).toHaveURL('/company/settings');
+  await expect(page).toHaveURL('/company/settings/profile'); // Settings opens its first tab
   await page.getByRole('button', { name: 'Back to the previous page' }).click();
   await expect(page).toHaveURL('/company/requests');
 
