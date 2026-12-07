@@ -23,6 +23,36 @@ export const envSchema = z.object({
         .map((origin) => origin.trim())
         .filter(Boolean),
     ),
+  // ── MW_006 ──────────────────────────────────────────────────────────────────────────
+  /** The web app (links in emails: invitations, notifications). No trailing slash. */
+  APP_URL: z
+    .string()
+    .url()
+    .default('http://localhost:5173')
+    .transform((url) => url.replace(/\/+$/, '')),
+  /** This API as the internet sees it (unsubscribe links). */
+  PUBLIC_API_URL: z
+    .string()
+    .url()
+    .default('http://localhost:4000')
+    .transform((url) => url.replace(/\/+$/, '')),
+  /** Support tickets are emailed here until the admin panel exists (spec §10). */
+  SUPPORT_INBOX: z.string().email().optional(),
+  /**
+   * Mail provider (spec §9.3): `smtp` (Gmail today) or `log` (development: prints the
+   * subject only). Another transactional provider = another MailProvider, chosen here.
+   */
+  MAIL_PROVIDER: z.enum(['smtp', 'log']).default('smtp'),
+  /** Spec §12: payments stay off until a gateway is integrated (see docs/payments.md). */
+  PAYMENTS_ENABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+  /** Run the scheduled jobs inside the API (off when an external scheduler runs them). */
+  JOBS_ENABLED: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((value) => value === 'true'),
 });
 
 export type Env = z.infer<typeof envSchema>;

@@ -8,13 +8,16 @@ Context for Claude Code. Read this first in every session.
 shipping request and receives price quotes from verified shipping / customs-clearance
 companies.
 
-**Repository status (2026-11-23): MW_001 + MW_002 + MW_003 + the navigation work are all
-merged into `main` and pushed** (GitHub `wafaamohamed962/Mirhalgo`).
+**Repository status (2026-12-07): `main` (= `origin/main`, `d26f15b`) has MW_001 – MW_004 and the
+navigation work** (GitHub `wafaamohamed962/Mirhalgo`). **MW_005 and MW_006 are local only:**
+`feature/mw-005` (not merged, not pushed) → `feature/mw-006` (branched from it, not pushed).
+Merge MW_005 before MW_006.
 
 - MW_002 came in through PR #1 (`d0b08be`).
 - `feature/mw-003` was merged with `--no-ff` (`b932487`): no conflicts, the merged tree is
   identical to `feature/mw-003`.
-- On `main`: build, lint, shared 121 / backend 123 / frontend 135 tests and E2E 71 pass.
+- On `feature/mw-006` (2026-12-07): build, lint, shared 167 / backend 213 / frontend 306 tests and
+  E2E 115 (+3 viewport skips) pass.
 - The feature branches stay on GitHub. Local `feature/mw-002` has one commit more than
   `origin/feature/mw-002` (`6941628`, decisions 23–24); it is already in `main` through
   `feature/mw-003`.
@@ -22,11 +25,22 @@ merged into `main` and pushed** (GitHub `wafaamohamed962/Mirhalgo`).
   LF, so `npx prettier --check .` flags every file after a fresh checkout. Content is fine:
   `npx prettier --check . --end-of-line auto` passes. Scripted text edits must also expect
   CRLF.
-- Start new work on a new branch from `main`.
+- Start new work on a new branch from `main` (after MW_005 / MW_006 are merged).
 
-**Current task: MW_004** (branch `feature/mw-004`; spec `docs/MW_004.md`, plan
+**Current task: MW_006** (branch `feature/mw-006` from `feature/mw-005`; spec `docs/MW_006.md`,
+PR notes `docs/MW_006-PR.md`, payments `docs/payments.md`): the complete company dashboard, full
+stack and payment-ready, see §18. Code and docs are done; the migrations are **not pushed** to
+`mirhalgo_v1` yet.
+
+**Previous task: MW_005** (branch `feature/mw-005`, done, **not merged or pushed**; spec
+`docs/MW_005.md`, plan `docs/MW_005-plan.md`, PR notes `docs/MW_005-PR.md`, see §17): company
+Overview full stack + client ↔ company connection (matching, offers, accept / reject,
+inquiries, delivery, completion, real My Orders). `feature/real-my-orders` (`4bb035d`) is not
+in this clone; its My Orders work was rebuilt inside MW_005.
+
+**Previous task: MW_004** (merged into `main` and pushed as `d26f15b`; spec `docs/MW_004.md`, plan
 `docs/MW_004-plan.md`, see §16): role + company status routing, demo company seed script, and the
-company portal (frontend only, MSW). **A1–A3 and B1–B11 done (2026-11-24), committed locally, NOT pushed yet.**
+company portal (frontend only, MSW).
 
 **Previous task: MW_003** (merged into `main`; spec `docs/MW_003.md`, plan
 `docs/MW_003-plan.md`, see §15): fixes (Arabic MSA, company country → region, back button) + the
@@ -1681,3 +1695,107 @@ Status: **plan approved (2026-11-24, answers in the plan). In progress.**
   waits for the lazy form chunk, which took longer than `findBy`'s 1 s default. `stepIs` now
   waits 5 s, and the describe block has a 20 s timeout. If another test flakes only in the full
   run, check its waits first.
+
+## 17. MW_005: Company Overview (full stack) + client ↔ company connection
+
+**Spec:** `docs/MW_005.md` · **Plan:** `docs/MW_005-plan.md` (approved 2026-12-01, all §5
+defaults) · **PR notes:** `docs/MW_005-PR.md` (changes, the 17 assumptions, tests, open items,
+demo video steps). **Branch:** `feature/mw-005` from `main`. Commit per phase, no push.
+
+**Rules to keep in mind**
+
+- Order lifecycle `awaiting_offers → offers_received → in_progress → delivered → completed`,
+  cancel only while open; offer lifecycle `submitted | accepted | rejected | not_selected |
+order_cancelled`. Constants in `shared/src/marketplace.ts`; the DB enforces the same.
+- Every marketplace change is ONE SQL function (`20261201000003_marketplace_functions.sql`),
+  service role only, raising the API `ErrorCode` as its message (`services/marketplace.ts`
+  `rpc()` maps it). Don't write these tables from TypeScript (only the "viewed / seen" stamps).
+- Privacy: `splitClientData` / `toCompanyOrder` (shared) remove contact, receiver and every
+  street address; only the accepted company gets `client`. The client sees a company identity
+  only on the accepted offer.
+- Matches are made once, at submission (`match_order`). A company approved later never gets
+  older orders. Approve / suspend only with `npm run approve-company -w backend`.
+- Old orders (before MW_005) stay `under_review`, unmatched.
+- Frontend fakes of the real APIs live in `test/company/fakeCompanyApi.ts` and
+  `test/portal/fakeOrders.ts`; Playwright serves the same ones (`e2e/marketplace.ts`, msw
+  `getResponse`), registered LAST (Playwright runs the newest route first).
+- Still mocked: Competitor offers, company settings saves, the rest of the customer portal.
+
+**Progress (2026-12-01)**
+
+- A1 `1c76274` shared contract · A2 `d95328f` migrations (35 PGlite checks; pushed to
+  `mirhalgo_v1` with the developer's OK, 18/18) · A3 `e68d101` company API · A4 `89cf4d2`
+  client API · A5 `2c57573` approve-company, demo accounts (3 companies + client), 7-day job ·
+  B1 `ce80745` company portal on the real API · B2 `feae033` real My Orders · B3 E2E + docs.
+- Review fixes `cad4172` (2026-12-01): settings saves kept, New tags per visit, closed-order
+  questions off the badge (migration 000004, pushed with the developer's OK: 19/19), optional
+  demo client, clear --remove refusal.
+- Scripted multi-line edits: shell quoting broke several `node -e` edits with template
+  strings. Put edit scripts in a file (scratchpad) and run them with node.
+- KPI cards: a link cannot wrap `dt` / `dd`; the label is the link, stretched over the card.
+
+## 18. MW_006: Complete company dashboard (full stack, payment-ready)
+
+**Spec:** `docs/MW_006.md` (no separate plan file) · **PR notes:** `docs/MW_006-PR.md`
+(changes, 15 assumptions, tests, open questions, demo video steps) · **Payments:**
+`docs/payments.md`. **Branch:** `feature/mw-006` from `feature/mw-005`. Commit per step, no push.
+
+**Rules to keep in mind**
+
+- **A company is an organization.** Members (`company_members`: owner / manager / agent,
+  active / deactivated) log in with role `company`. The company comes from the membership, never
+  from the user id. Exactly one Owner; `companies.max_members` (default 10).
+- **Permissions:** `shared/src/team.ts` (`PERMISSIONS`, `ROLE_PERMISSIONS`, `can`). Every
+  `/api/company/*` route uses `requireCompanyMember` + a permission
+  (`backend/src/middleware/requireMember.ts`, one `member_context` read). The web hides items by
+  the same table; the server check is what counts.
+- **Money:** integer minor units + ISO code (`EGP USD EUR SAR AED`) everywhere. Only
+  `shared/src/money.ts` parses, converts or formats money. Never add two currencies. Orders keep
+  the agreed totals copied at acceptance (`orders.agreed_*`).
+- **Writes are SQL functions** (`20261204000005_mw006_functions.sql`), service role only, raising
+  the API `ErrorCode` (same pattern as MW_005). Reads: `…000006_mw006_reads.sql`.
+- **Payments are off** (`PAYMENTS_ENABLED=false`). `awaiting_payment` sits between acceptance and
+  `in_progress`, switched by `accept_offer(p_require_payment)`. Never store card or bank data.
+- **Notifications:** `notifications` table (Realtime, recipient RLS) + 30 s polling. Emails go
+  through `email_outbox` in the same transaction; the `outbox` job sends with backoff.
+  `MailProvider` (`MAIL_PROVIDER=smtp | log`).
+- **Jobs** (`backend/src/services/jobs.ts`): leased and idempotent, inside the API
+  (`JOBS_ENABLED`) or `npm run jobs -w backend -- <job | all>`.
+- **CLI** (dry run without `--yes`): `approve-change`, `approve-document`, `ticket-reply`,
+  `record-payment`, plus `approve-company`. Seed: `seed:demo-history` (`DEMO_MEMBER_PASSWORD`).
+- **Settings routes:** `/company/settings/:section`; `/company/settings` opens `profile`.
+- **No MSW in the company portal any more.** Tests use fakes of the real API with the server's
+  rules: `frontend/test/company/fake*.ts` (one per area, `fakeKit.ts` helpers) and
+  `frontend/test/portal/fake*.ts` (orders incl. reviews, directory, notifications). The E2E
+  serves the same fakes. The customer Account and Help & Support are still MSW mocks.
+- Sonner keeps toasts in a global store across unit tests: assert a toast with `findAllByText`.
+
+**Progress (2026-12-07)**
+
+- `e6bd0f0` part A: shared contract, 6 migrations (PGlite 94 checks, **not pushed**), API, jobs,
+  CLI, demo history seed.
+- `8d3b887` … `ab64696` frontend (WIP commit + lint / E2E fixes); `82bc363` customer portal on
+  real notifications + order-only rating; `02cfc29` companies directory on the real API.
+- Unit tests per area: `db9e282` harness + roles, `d093960` shipments + reviews, `a253737` reports +
+  support, `395cb4b` notifications / settings / team, `172ffd7` services / documents / account /
+  preferences, `b020e43` the client review form (14-day window).
+- Fixes: `0bc047b` shipment milestone select + Shipments subtitle, `d55ecf1` offer validity
+  field (typed freely, 1–60 on blur / save), `9da5d08` E2E Settings URL.
+- E2E `d2b466c`: `e2e/portalCompanySections.spec.ts` (Shipments, Reviews, Reports, Settings, Team,
+  Notifications, Support flows + no overflow on 21 MW_006 pages in AR / EN, desktop + 360 px);
+  `mockCompanyApi` serves the area fakes (`areas`) and keeps content types (CSV). Full E2E: 115
+  passed, 3 skipped (viewport-only tests).
+- Docs: README (MW_006 section, env vars), `.env.example`, `docs/payments.md`, `docs/MW_006-PR.md`.
+- Pre-push review (2026-12-07): `docs/MW_006-prepush-review.md` (not committed). Its S1–S3 are fixed in
+  `068b130`: the client's orders refresh on a Realtime notification; rate limits on the password-confirmed
+  routes (10 / 15 min, shared), shipment writes (60 / h) and support messages (30 / h). Unit totals: shared
+  167, backend 213, frontend 306.
+
+**Open (details in `docs/MW_006-PR.md`)**
+
+- Push the 6 migrations to `mirhalgo_v1` and run `seed:demo-history` (developer's OK first),
+  then a real-backend run of the journeys.
+- Merge order: MW_005, then MW_006. Deployed preview, demo video, Lighthouse.
+- Team Lead questions: payment model, transactional mail provider, instant refresh of the
+  client's order page, the customer Account / Support mocks, bad-signature webhook storage,
+  hosting (single instance, cron for jobs), session location, who approves documents.

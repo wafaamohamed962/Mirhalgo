@@ -1,16 +1,15 @@
-import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { CompanyRequestDetails } from '@mirhalgo/shared';
+import { isOrderOpen, type ClientContact, type CompanyRequestDetails } from '@mirhalgo/shared';
 import { Alert, Button, Modal, QueryState } from '../../../components/ui';
 import { useDateFormat } from '../../../lib/dateFormat';
 import { useCompanyRequest } from '../../../services/api/companyQueries';
 import type { SummaryRow } from '../../requests/summary';
 import { CategoryChip } from '../categories';
-import { useSeen } from '../seen';
 import { useOrderSections } from '../useOrderSections';
+import { useRefreshListsWhenOpened } from '../useRefreshListsWhenOpened';
 import { CompanyOrderStatusBadge } from './StatusBadges';
 
-function Rows({ rows }: { rows: SummaryRow[] }) {
+export function Rows({ rows }: { rows: SummaryRow[] }) {
   if (rows.length === 0) return <p className="text-small text-heading">—</p>;
   return (
     <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
@@ -27,6 +26,28 @@ function Rows({ rows }: { rows: SummaryRow[] }) {
   );
 }
 
+/** The winner only, after acceptance (spec §5): who to contact and where to collect / deliver. */
+export function ClientDetails({ client }: { client: ClientContact }) {
+  const { t } = useTranslation();
+  const k = (key: string) => t(`companyPortal.details.client.${key}`);
+  const rows: SummaryRow[] = [
+    { label: k('name'), value: client.name },
+    { label: k('phone'), value: client.phone },
+    { label: k('whatsapp'), value: client.whatsapp },
+    ...(client.businessName ? [{ label: k('businessName'), value: client.businessName }] : []),
+    ...(client.receiverName ? [{ label: k('receiverName'), value: client.receiverName }] : []),
+    ...(client.receiverPhone ? [{ label: k('receiverPhone'), value: client.receiverPhone }] : []),
+    ...client.addresses.map((a) => ({ label: k('address'), value: a.value })),
+  ];
+  return (
+    <section className="rounded-lg border border-success bg-white p-4">
+      <h3 className="mb-1 text-base font-semibold text-heading">{k('title')}</h3>
+      <p className="mb-3 text-small text-muted">{k('note')}</p>
+      <Rows rows={rows} />
+    </section>
+  );
+}
+
 function Details({ details }: { details: CompanyRequestDetails }) {
   const { t } = useTranslation();
   const { formatDate } = useDateFormat();
@@ -38,7 +59,11 @@ function Details({ details }: { details: CompanyRequestDetails }) {
         <CompanyOrderStatusBadge status={details.status} />
         <span>{formatDate(details.createdAt)}</span>
       </div>
-      <Alert tone="info">{t('companyPortal.details.privacy')}</Alert>
+      {details.client ? (
+        <ClientDetails client={details.client} />
+      ) : (
+        <Alert tone="info">{t('companyPortal.details.privacy')}</Alert>
+      )}
       {sections.map((section) => (
         <section key={section.step} className="rounded-lg border border-slate-200 p-4">
           <h3 className="mb-3 text-base font-semibold text-heading">{section.title}</h3>
@@ -66,8 +91,9 @@ function Details({ details }: { details: CompanyRequestDetails }) {
 }
 
 /**
- * Order details (spec B4): the privacy notice, every visible section and field ("—" when
- * empty), and Submit offer. Opening it marks the request as seen ("New" disappears).
+ * Order details (spec B4, MW_005 §5): the privacy notice (or, for the winning company, the
+ * client's contact), every visible section and field ("—" when empty), and Submit offer.
+ * Opening it marks the request as seen on the server, so "New" disappears from the lists.
  */
 export function OrderDetailsModal({
   orderId,
@@ -81,9 +107,8 @@ export function OrderDetailsModal({
 }) {
   const { t } = useTranslation();
   const details = useCompanyRequest(orderId);
-  const { markSeen } = useSeen();
-  useEffect(() => markSeen('request', orderId), [markSeen, orderId]);
-  const canSubmit = details.data?.status === 'open' && onSubmitOffer;
+  useRefreshListsWhenOpened(details.data);
+  const canSubmit = details.data && isOrderOpen(details.data.status) && onSubmitOffer;
 
   return (
     <Modal

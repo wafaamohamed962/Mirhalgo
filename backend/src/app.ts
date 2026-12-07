@@ -5,8 +5,12 @@ import { config } from './config.js';
 import { HttpError, errorHandler, notFound } from './middleware/errorHandler.js';
 import { authRouter } from './routes/auth.js';
 import { companiesRouter } from './routes/companies.js';
+import { companyRouter } from './routes/company.js';
 import { contactRouter } from './routes/contact.js';
 import { healthRouter } from './routes/health.js';
+import { invitationsRouter } from './routes/invitations.js';
+import { notificationsRouter } from './routes/notifications.js';
+import { paymentsRouter } from './routes/payments.js';
 import { meRouter } from './routes/me.js';
 import { ordersRouter } from './routes/orders.js';
 import { referenceRouter } from './routes/reference.js';
@@ -30,6 +34,8 @@ export function createApp() {
       },
     }),
   );
+  // MW_006: the payment webhook needs the raw body (signature), before any JSON parser
+  app.use('/api/payments', paymentsRouter);
   // drafts and orders carry the whole form (MW_003): parsed here first, with a larger limit
   app.use('/api/orders', express.json({ limit: '64kb' }));
   app.use(express.json({ limit: '10kb' }));
@@ -37,11 +43,14 @@ export function createApp() {
   app.use('/api/health', healthRouter);
   app.use('/api/auth', authRouter);
   app.use('/api/companies', companiesRouter);
+  app.use('/api/company', companyRouter);
   app.use('/api/contact', contactRouter);
   app.use('/api/reference', referenceRouter);
   app.use('/api/me', meRouter);
   app.use('/api/orders', ordersRouter);
   app.use('/api/uploads', uploadsRouter);
+  app.use('/api/invitations', invitationsRouter);
+  app.use('/api/notifications', notificationsRouter);
 
   app.use(notFound);
   app.use(errorHandler);

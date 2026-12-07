@@ -39,7 +39,7 @@ authRouter.post(
   '/login',
   loginLimit,
   validateBody(loginSchema),
-  respond((req) => auth.login(req.body, { ip: req.ip })),
+  respond((req) => auth.login(req.body, { ip: req.ip, userAgent: req.get('user-agent') })),
 );
 
 authRouter.post(

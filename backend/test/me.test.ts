@@ -40,7 +40,9 @@ vi.mock('../src/lib/supabase.js', () => ({
             ? { data: state.drafts, error: null }
             : table === 'company_applications'
               ? { data: state.application, error: null }
-              : { data: state.balance === null ? null : { balance: state.balance }, error: null };
+              : table === 'company_members' || table === 'companies'
+                ? { data: null, error: null }
+                : { data: state.balance === null ? null : { balance: state.balance }, error: null };
       const builder = {
         select: () => builder,
         eq: () => builder,

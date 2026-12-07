@@ -19,3 +19,15 @@ export * from './schemas/drafts.js';
 export * from './schemas/orders.js';
 export * from './companyPortal.js';
 export * from './schemas/companyPortal.js';
+export * from './marketplace.js';
+export * from './schemas/marketplace.js';
+// MW_006: complete company dashboard, payment-ready
+export * from './money.js';
+export * from './team.js';
+export * from './shipments.js';
+export * from './reviews.js';
+export * from './reports.js';
+export * from './payments.js';
+export * from './notifications.js';
+export * from './support.js';
+export * from './companySettings.js';

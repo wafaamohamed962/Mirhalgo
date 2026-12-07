@@ -2,6 +2,7 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OrderRecord } from '@mirhalgo/shared';
+import { fakeOrder } from './fakeOrders';
 import { apiState, orderRecords, renderPortal, resetPortalDb, server } from './renderPortal';
 
 /* MW_003 B6: the success screen reads the order from the API (refresh-safe), print, PDF. */
@@ -24,15 +25,18 @@ afterAll(() => server.close());
 const main = () => within(screen.getByRole('main'));
 
 function plant(service: OrderRecord['service'], reference = 'MG1042') {
-  orderRecords[reference] = {
-    reference,
-    service,
-    status: 'under_review',
-    submittedAt: '2026-11-23T10:30:00Z',
-    order: {},
-    derived: { items: [], totalContainers: null, totalTrucks: null, totalCbm: null },
-    attachments: [],
-  };
+  orderRecords[reference] = fakeOrder(
+    {
+      reference,
+      service,
+      status: 'under_review',
+      submittedAt: '2026-11-23T10:30:00Z',
+      order: {},
+      derived: { items: [], totalContainers: null, totalTrucks: null, totalCbm: null },
+      attachments: [],
+    },
+    { status: 'under_review' },
+  );
 }
 
 describe('Request success page (B6)', () => {

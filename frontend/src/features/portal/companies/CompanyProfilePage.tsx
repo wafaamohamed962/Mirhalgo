@@ -1,112 +1,38 @@
 import { useState } from 'react';
-import { Controller } from 'react-hook-form';
 import { Link, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { Lock, ThumbsDown, ThumbsUp } from 'lucide-react';
-import { PORTAL_LIMITS, reviewSchema, type CompanyProfile, type Review } from '@mirhalgo/shared';
+import { Lock } from 'lucide-react';
+import { REVIEW_SORTS, type Review, type ReviewSort } from '@mirhalgo/shared';
 import {
-  Alert,
   Avatar,
   BackButton,
-  Button,
   QueryState,
   Select,
   Skeleton,
   StarRating,
-  StarRatingInput,
-  Textarea,
   buttonClasses,
 } from '../../../components/ui';
 import { useDateFormat } from '../../../lib/dateFormat';
-import { useZodForm } from '../../../lib/forms';
-import { cn } from '../../../lib/utils';
-import { portalApi } from '../../../services/api/portal';
-import { keys, useApiMutation, useCompany, useReviews } from '../../../services/api/queries';
+import { useCompany, useReviews } from '../../../services/api/queries';
 import { useCompanyIdentity } from '../components/companyIdentity';
 import { newRequestFor } from '../requests/shared';
 
-function RateForm({ company }: { company: CompanyProfile }) {
+/**
+ * MW_006 §6: a rating comes only from a completed order (My Orders → the order → Rate). The
+ * profile explains where to rate instead of a form.
+ */
+function RateNote() {
   const { t } = useTranslation();
-  const form = useZodForm(reviewSchema, { defaultValues: { comment: '' } });
-  const rate = useApiMutation(
-    (input: Parameters<typeof portalApi.rateCompany>[1]) =>
-      portalApi.rateCompany(company.id, input),
-    {
-      setData: keys.company(company.id),
-      invalidate: [['companies', 'reviews', company.id], keys.companies],
-      success: 'portal.rate.thanks',
-    },
-  );
-
-  if (!company.canRate) {
-    return (
-      <div className="flex items-start gap-3 rounded-lg bg-slate-50 p-4 text-small text-body">
-        <Lock aria-hidden="true" className="size-5 shrink-0 text-muted" />
-        {t('portal.rate.locked')}
-      </div>
-    );
-  }
-  if (company.myRating)
-    return <Alert tone="success">{t('portal.rate.done', { rating: company.myRating })}</Alert>;
-
   return (
-    <form
-      noValidate
-      onSubmit={form.handleSubmit((values) => rate.mutate(values))}
-      className="flex flex-col gap-4"
-    >
-      <Controller
-        control={form.control}
-        name="rating"
-        render={({ field, fieldState }) => (
-          <StarRatingInput
-            legend={t('portal.rate.stars')}
-            value={field.value}
-            onChange={field.onChange}
-            error={fieldState.error?.message}
-          />
-        )}
-      />
-      <Textarea
-        label={t('portal.rate.comment')}
-        rows={3}
-        maxLength={PORTAL_LIMITS.review.max}
-        error={form.formState.errors.comment?.message}
-        {...form.register('comment')}
-      />
-      <Button type="submit" shape="form" className="self-start" loading={rate.isPending}>
-        {t('portal.rate.submit')}
-      </Button>
-    </form>
+    <div className="flex items-start gap-3 rounded-lg bg-slate-50 p-4 text-small text-body">
+      <Lock aria-hidden="true" className="size-5 shrink-0 text-muted" />
+      {t('portal.rate.fromOrders')}
+    </div>
   );
 }
 
-function ReviewItem({ companyId, review }: { companyId: string; review: Review }) {
-  const { t, i18n } = useTranslation();
+function ReviewItem({ review }: { review: Review }) {
   const { formatDate } = useDateFormat();
-  const react = useApiMutation(
-    (reaction: Review['myReaction']) => portalApi.reactToReview(companyId, review.id, reaction),
-    {
-      invalidate: [['companies', 'reviews', companyId]],
-    },
-  );
-  const button = (kind: 'like' | 'dislike', Icon: typeof ThumbsUp, count: number) => (
-    <button
-      type="button"
-      aria-pressed={review.myReaction === kind}
-      aria-label={t(`portal.reviews.${kind}Count`, { count: count.toLocaleString(i18n.language) })}
-      disabled={react.isPending}
-      onClick={() => react.mutate(review.myReaction === kind ? null : kind)}
-      className={cn(
-        'inline-flex min-h-11 items-center gap-1 rounded-full px-3 text-small font-semibold',
-        review.myReaction === kind ? 'bg-blue-50 text-blue-600' : 'text-muted hover:bg-slate-50',
-      )}
-    >
-      <Icon aria-hidden="true" className="size-4" />
-      {count.toLocaleString(i18n.language)}
-    </button>
-  );
-
   return (
     <article className="flex flex-col gap-2 border-b border-slate-200 py-4 last:border-0">
       <div className="flex flex-wrap items-center gap-3">
@@ -117,21 +43,18 @@ function ReviewItem({ companyId, review }: { companyId: string; review: Review }
         <p className="text-caption text-muted">{formatDate(review.createdAt)}</p>
       </div>
       {review.comment && (
-        <p dir="auto" className="text-body">
+        // the company's reply follows the comment on its own line
+        <p dir="auto" className="whitespace-pre-line text-body">
           {review.comment}
         </p>
       )}
-      <div className="flex gap-1">
-        {button('like', ThumbsUp, review.likes)}
-        {button('dislike', ThumbsDown, review.dislikes)}
-      </div>
     </article>
   );
 }
 
 function Reviews({ companyId }: { companyId: string }) {
   const { t } = useTranslation();
-  const [sort, setSort] = useState<'newest' | 'top'>('newest');
+  const [sort, setSort] = useState<ReviewSort>('newest');
   const reviews = useReviews(companyId, sort);
   return (
     <section className="flex flex-col gap-3 rounded-lg bg-white p-5 shadow-md">
@@ -141,11 +64,11 @@ function Reviews({ companyId }: { companyId: string }) {
           <Select
             label={t('portal.reviews.sort')}
             value={sort}
-            onChange={(event) => setSort(event.target.value as 'newest' | 'top')}
-            options={[
-              { value: 'newest', label: t('portal.reviews.newest') },
-              { value: 'top', label: t('portal.reviews.top') },
-            ]}
+            onChange={(event) => setSort(event.target.value as ReviewSort)}
+            options={REVIEW_SORTS.map((value) => ({
+              value,
+              label: t(`portal.reviews.${value}`),
+            }))}
           />
         </div>
       </div>
@@ -157,7 +80,7 @@ function Reviews({ companyId }: { companyId: string }) {
         {(list) => (
           <div>
             {list.map((review) => (
-              <ReviewItem key={review.id} companyId={companyId} review={review} />
+              <ReviewItem key={review.id} review={review} />
             ))}
           </div>
         )}
@@ -267,7 +190,7 @@ export default function CompanyProfilePage() {
                 </section>
                 <section className="rounded-lg bg-white p-5 shadow-md">
                   <h2 className="mb-3 text-h3">{t('portal.rate.title')}</h2>
-                  <RateForm company={data} />
+                  <RateNote />
                 </section>
               </aside>
             </div>

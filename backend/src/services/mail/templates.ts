@@ -222,3 +222,192 @@ export function newCompanyApplicationEmail(details: {
     text: rows.map(([key, value]) => `${key}: ${value}`).join('\n'),
   };
 }
+
+// ── MW_006: invitations, email change, notifications, daily summary, support ────────────
+
+/** A call-to-action link. `url` is built by the API (APP_URL + a path), never user input. */
+function button(url: string, label: string): string {
+  return `<div style="margin:20px 0;text-align:center;">
+      <a href="${escapeHtml(url)}" style="display:inline-block;padding:12px 28px;background:${COLORS.blue};color:${COLORS.white};border-radius:999px;font-weight:700;text-decoration:none;">${escapeHtml(label)}</a>
+    </div>`;
+}
+
+/** One language only (notification emails follow the recipient's language, spec §9.3). */
+function singleLanguage(
+  lang: Lang,
+  subject: string,
+  content: LocalizedBlock,
+  extraHtml = '',
+  footer = '',
+): MailContent {
+  const footerHtml = footer
+    ? `<p style="margin:16px 0 0;font-size:12px;line-height:18px;color:${COLORS.muted};">${footer}</p>`
+    : '';
+  return {
+    subject,
+    html: layout(`${block(lang, content)}${extraHtml}${footerHtml}`),
+    text: [content.title, ...content.paragraphs, '', footer.replace(/<[^>]+>/g, '')].join('\n'),
+  };
+}
+
+/** Team invitation (spec §3.2): the single-use link is only in this email. */
+export function invitationEmail(details: {
+  firstName: string;
+  companyName: string;
+  role: 'manager' | 'agent';
+  link: string;
+  days: number;
+}): MailContent {
+  const copy = (name: string, company: string) =>
+    inBothLanguages((lang) => ({
+      title: t(lang, 'email.invitation.title'),
+      paragraphs: [
+        t(lang, 'email.invitation.body', {
+          name,
+          company,
+          role: t(lang, `email.roles.${details.role}`),
+        }),
+        t(lang, 'email.invitation.expiry', { days: details.days }),
+        t(lang, 'email.ignore'),
+      ],
+    }));
+  const subject = bilingualSubject('email.invitation.subject', { brand: true });
+  const action = button(
+    details.link,
+    `${t('ar', 'email.invitation.action')} | ${t('en', 'email.invitation.action')}`,
+  );
+  const { html } = bilingual(
+    subject,
+    ...copy(escapeHtml(details.firstName), escapeHtml(details.companyName)),
+    action,
+  );
+  const { text } = bilingual(subject, ...copy(details.firstName, details.companyName));
+  return { subject, html, text: `${text}\n\n${details.link}` };
+}
+
+/** Code sent to the NEW address when a member changes the login email (spec §8.4). */
+export function emailChangeCodeEmail(code: string): MailContent {
+  const mail = bilingual(
+    bilingualSubject('email.emailChange.subject', { brand: true }),
+    ...inBothLanguages((lang) => ({
+      title: t(lang, 'email.emailChange.title'),
+      paragraphs: [
+        t(lang, 'email.emailChange.body', { minutes: OTP_TTL_MINUTES }),
+        t(lang, 'email.ignore'),
+      ],
+    })),
+    codeBox(code),
+  );
+  return { ...mail, text: `${code}\n\n${mail.text}` };
+}
+
+export type NotificationEmailData = Record<string, string | number | undefined>;
+
+/** Placeholder values for a notification text (escaped for HTML by the caller). */
+function notificationVars(lang: Lang, data: NotificationEmailData) {
+  const documentType = data.documentType ? String(data.documentType) : '';
+  return {
+    orderId: String(data.orderId ?? ''),
+    offerId: String(data.offerId ?? ''),
+    ticketId: String(data.ticketId ?? ''),
+    memberName: String(data.memberName ?? ''),
+    days: String(data.days ?? ''),
+    device: String(data.device ?? ''),
+    documentType: documentType
+      ? t(lang, `email.documentTypes.${documentType}` as TranslationKey)
+      : '',
+  };
+}
+
+/** An event email (spec §9.3): one language, a link to the app, unsubscribe unless security. */
+export function notificationEmail(details: {
+  type: string;
+  data: NotificationEmailData;
+  lang: Lang;
+  link: string;
+  unsubscribeUrl: string | null;
+}): MailContent {
+  const { lang } = details;
+  const key = `email.notifications.${details.type}` as const;
+  const raw = notificationVars(lang, details.data);
+  const escaped = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, escapeHtml(v)]));
+  const subject = `${t(lang, `${key}.title` as TranslationKey, raw)} — ${t(lang, 'email.brand')}`;
+  const footer = details.unsubscribeUrl
+    ? `${t(lang, 'email.unsubscribe.text')} <a href="${escapeHtml(details.unsubscribeUrl)}" style="color:${COLORS.muted};">${t(lang, 'email.unsubscribe.link')}</a>`
+    : t(lang, 'email.securityNote');
+  const html = singleLanguage(
+    lang,
+    subject,
+    {
+      title: t(lang, `${key}.title` as TranslationKey, escaped),
+      paragraphs: [t(lang, `${key}.body` as TranslationKey, escaped)],
+    },
+    button(details.link, t(lang, 'email.openPortal')),
+    footer,
+  ).html;
+  const text = [
+    t(lang, `${key}.title` as TranslationKey, raw),
+    t(lang, `${key}.body` as TranslationKey, raw),
+    '',
+    details.link,
+    details.unsubscribeUrl ? `${t(lang, 'email.unsubscribe.link')}: ${details.unsubscribeUrl}` : '',
+  ].join('\n');
+  return { subject, html, text };
+}
+
+/** 9:00 Cairo: the new matching requests in one email (spec §8.7). */
+export function dailySummaryEmail(details: {
+  count: number;
+  lang: Lang;
+  link: string;
+  unsubscribeUrl: string;
+}): MailContent {
+  const { lang } = details;
+  const vars = { count: details.count };
+  const footer = `${t(lang, 'email.unsubscribe.text')} <a href="${escapeHtml(details.unsubscribeUrl)}" style="color:${COLORS.muted};">${t(lang, 'email.unsubscribe.link')}</a>`;
+  return singleLanguage(
+    lang,
+    `${t(lang, 'email.dailySummary.subject')} — ${t(lang, 'email.brand')}`,
+    {
+      title: t(lang, 'email.dailySummary.title'),
+      paragraphs: [t(lang, 'email.dailySummary.body', vars)],
+    },
+    button(details.link, t(lang, 'email.openPortal')),
+    footer,
+  );
+}
+
+/** A new ticket or a company message → the support inbox (spec §10). All user text escaped. */
+export function supportTicketEmail(details: {
+  ticketId: string;
+  companyName: string;
+  memberEmail: string;
+  category: string;
+  subject: string;
+  orderReference: string | null;
+  message: string;
+  isReply: boolean;
+}): MailContent {
+  const rows: Array<[string, string]> = [
+    [label('reference'), details.ticketId],
+    [label('company'), details.companyName],
+    [label('email'), details.memberEmail],
+    [label('category'), details.category],
+    [label('subject'), details.subject],
+    [label('order'), details.orderReference ?? '—'],
+  ];
+  const titleKey = details.isReply ? 'email.team.ticketReplyTitle' : 'email.team.ticketTitle';
+  return {
+    subject: t(
+      'en',
+      details.isReply ? 'email.team.ticketReplySubject' : 'email.team.ticketSubject',
+      {
+        reference: details.ticketId,
+      },
+    ),
+    html: layout(`${block('en', { title: teamTitle(titleKey), paragraphs: [t('en', 'email.team.ticketNote', { reference: details.ticketId })] })}
+      ${detailsTable(rows)}
+      <div dir="auto" style="padding:16px;background:${COLORS.page};border:1px solid ${COLORS.border};border-radius:12px;font-size:15px;line-height:24px;color:${COLORS.body};white-space:pre-wrap;">${escapeHtml(details.message)}</div>`),
+    text: [...rows.map(([key, value]) => `${key}: ${value}`), '', details.message].join('\n'),
+  };
+}

@@ -9,7 +9,9 @@ import { removeFiles } from './storage.js';
  * Scheduled cleanup (MW_003 B3, plan §5 items 16–17 + MW_002 decision 10):
  * - uploads attached to no draft and no order for 24 hours (spec B7);
  * - drafts not saved for 30 days, with their files;
- * - unverified company applications older than 7 days.
+ * - unverified company applications older than 7 days;
+ * - MW_005: orders delivered more than 7 days ago without the client's confirmation complete
+ *   automatically (spec §1 decision 6; complete_overdue_orders(), balance back to 5).
  * Runs hourly inside the API (startCleanupSchedule) and on demand with `npm run cleanup`.
  * A DB lease makes sure only one API instance runs it at a time. On a free Render instance
  * that sleeps, schedule `npm run cleanup` externally too (Render Cron Job).
@@ -37,6 +39,14 @@ export async function cleanupOrphanUploads(): Promise<number> {
   return data.length;
 }
 
+/** MW_005: delivered > 7 days ago → completed (auto). Returns how many. */
+export async function completeOverdueOrders(): Promise<number> {
+  const { data, error } = await db.rpc('complete_overdue_orders', {});
+  if (error) throw error;
+  if (data > 0) logEvent('orders_auto_completed', undefined, { reason: `count=${data}` });
+  return data;
+}
+
 /** Deletes drafts not saved for 30 days (and their files). */
 export async function cleanupExpiredDrafts(): Promise<number> {
   const { data, error } = await db.rpc('list_expired_drafts', {});
@@ -51,9 +61,10 @@ export async function runCleanup() {
     uploads: await cleanupOrphanUploads(),
     drafts: await cleanupExpiredDrafts(),
     companies: await cleanupExpiredRegistrations(),
+    completedOrders: await completeOverdueOrders(),
   };
   logEvent('cleanup_run', undefined, {
-    reason: `uploads=${result.uploads} drafts=${result.drafts} companies=${result.companies}`,
+    reason: `uploads=${result.uploads} drafts=${result.drafts} companies=${result.companies} completedOrders=${result.completedOrders}`,
   });
   return result;
 }

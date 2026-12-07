@@ -13,12 +13,9 @@ import type {
   MeSummary,
   NotificationEvent,
   NotificationPrefs,
-  OrderDetails,
-  OrderList,
-  OrderListParams,
   ProfileInput,
   Review,
-  ReviewInput,
+  ReviewSort,
   SecurityOverview,
   ServiceType,
   Ticket,
@@ -34,7 +31,8 @@ import { ownProfile, type Identity } from './ownProfile';
  * contract of the future real API (types in @mirhalgo/shared/portal). Today MSW answers
  * these requests (src/mocks), except the parts that are already real: the user's own identity
  * (getMe / updateProfile: the profiles row) and, since MW_003 B2, the New Request summary
- * (balance + drafts, GET /me/summary). Removing the mocks is the only change needed later.
+ * (balance + drafts, GET /me/summary), since MW_005, My Orders (services/api/orders.ts), and
+ * since MW_006, the companies directory and the notifications.
  */
 
 const get = <T>(path: `/${string}`) => apiRequest<T>('GET', path, { auth: true });
@@ -59,8 +57,13 @@ const withAvatar = async (
   return { ...who, avatarUrl: avatar };
 };
 
+/** Empty values are left out (the API validates every parameter it receives). */
 const query = (params: Record<string, string | number>) =>
-  new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)])).toString();
+  new URLSearchParams(
+    Object.entries(params)
+      .filter(([, v]) => v !== '')
+      .map(([k, v]) => [k, String(v)]),
+  ).toString();
 
 export const portalApi = {
   // profile & quota
@@ -79,36 +82,20 @@ export const portalApi = {
   getSummary: () => get<MeSummary>('/me/summary'),
   discardRequestDraft: (service: ServiceType) => ordersApi.discardDraft(service),
 
-  // orders
-  listOrders: (params: OrderListParams) => get<OrderList>(`/orders?${query(params)}`),
-  getOrder: (id: string) => get<OrderDetails>(`/orders/${encodeURIComponent(id)}`),
-  cancelOrder: (id: string, reason?: string) =>
-    send<OrderDetails>('POST', `/orders/${encodeURIComponent(id)}/cancel`, { reason }),
-  acceptOffer: (orderId: string, offerId: string) =>
-    send<OrderDetails>('POST', `/orders/${encodeURIComponent(orderId)}/offers/${offerId}/accept`),
-  rejectOffer: (orderId: string, offerId: string, reason?: string) =>
-    send<OrderDetails>('POST', `/orders/${encodeURIComponent(orderId)}/offers/${offerId}/reject`, {
-      reason,
-    }),
-  askQuestion: (orderId: string, offerId: string, question: string) =>
-    send<null>('POST', `/orders/${encodeURIComponent(orderId)}/offers/${offerId}/questions`, {
-      question,
-    }),
-
-  // companies
-  listCompanies: (params: { search: string; category: CompanyCategory | ''; sort: CompanySort }) =>
-    get<CompanyCard[]>(`/companies?${query(params)}`),
+  // companies directory: the real API since MW_006 §6.2 (ratings come from completed orders,
+  // ordersApi.submitReview)
+  listCompanies: ({
+    search,
+    category,
+    sort,
+  }: {
+    search: string;
+    category: CompanyCategory | '';
+    sort: CompanySort;
+  }) => get<CompanyCard[]>(`/companies?${query({ q: search.trim(), category, sort })}`),
   getCompany: (id: string) => get<CompanyProfile>(`/companies/${encodeURIComponent(id)}`),
-  listReviews: (id: string, sort: 'newest' | 'top') =>
+  listReviews: (id: string, sort: ReviewSort) =>
     get<Review[]>(`/companies/${encodeURIComponent(id)}/reviews?${query({ sort })}`),
-  rateCompany: (id: string, input: ReviewInput) =>
-    send<CompanyProfile>('POST', `/companies/${encodeURIComponent(id)}/reviews`, input),
-  reactToReview: (companyId: string, reviewId: string, reaction: 'like' | 'dislike' | null) =>
-    send<Review>(
-      'POST',
-      `/companies/${encodeURIComponent(companyId)}/reviews/${reviewId}/reaction`,
-      { reaction },
-    ),
 
   // notifications
   listNotifications: () => get<AppNotification[]>('/notifications'),

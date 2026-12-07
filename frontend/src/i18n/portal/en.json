@@ -66,11 +66,10 @@
       "under_review": "Under review",
       "awaiting_offers": "Awaiting offers",
       "offers_received": "Offers received",
-      "awaiting_approval": "Awaiting final approval",
       "in_progress": "In progress",
+      "delivered": "Delivered, awaiting your confirmation",
       "completed": "Completed",
-      "cancelled": "Cancelled",
-      "rejected": "Rejected"
+      "cancelled": "Cancelled"
     },
     "orders": {
       "search": "Search by order number",
@@ -82,10 +81,10 @@
         "all": "All",
         "awaiting_offers": "Awaiting offers",
         "offers_received": "Offers received",
-        "awaiting_approval": "Awaiting approval",
         "in_progress": "In progress",
+        "delivered": "Delivered",
         "completed": "Completed",
-        "closed": "Cancelled / Rejected"
+        "cancelled": "Cancelled"
       },
       "resultCount": "Orders: {{count}}",
       "loadMore": "Load more",
@@ -101,7 +100,6 @@
       "viewOffers": "View offers",
       "detailsOf": "Details of order {{reference}}",
       "viewOffersOf": "View the offers for order {{reference}}",
-      "detailTitle": "Order details",
       "detailTabs": "Order sections",
       "detailTab": {
         "details": "Details",
@@ -112,78 +110,91 @@
       "service": "Service",
       "cancel": "Cancel request",
       "cancelTitle": "Cancel this request?",
-      "cancelText": "Companies will stop sending offers. You can tell us why (optional).",
-      "reason": "Reason (optional)",
+      "cancelText": "Companies will stop sending offers, and this request is not returned to your balance. Tell us why you are cancelling.",
       "cancelled": "The request was cancelled.",
       "cancelledBanner": "This request was cancelled.",
-      "reasonWas": "Reason: {{reason}}"
-    },
-    "orderFields": {
-      "route": "Route",
-      "mode": "Shipping mode",
-      "goods": "Goods",
-      "weight": "Weight / volume",
-      "customs": "Customs clearance",
-      "vehicle": "Vehicle",
-      "pickupDate": "Pickup date",
-      "sites": "Sites",
-      "items": "Items",
-      "service": "Service",
-      "delivery": "Delivery address"
+      "reasonWas": "Reason: {{reason}}",
+      "newOffer": "New offer",
+      "cancelReason": "Reason for cancelling",
+      "confirmReceipt": "Confirm receipt",
+      "confirmReceiptTitle": "Confirm you received the shipment?",
+      "confirmReceiptText": "The order will be completed and your request balance goes back to 5.",
+      "received": "Receipt confirmed. The order is completed.",
+      "deliveredBanner": "The company marked the shipment as delivered. Confirm receipt to complete the order; otherwise it completes automatically 7 days after delivery.",
+      "completedBanner": "This order is completed.",
+      "completedAuto": "This order was completed automatically 7 days after delivery.",
+      "submittedData": "Order data",
+      "attachments": "Attachments",
+      "dates": "Dates",
+      "deliveredAt": "Delivered on",
+      "completedAt": "Completed on",
+      "cancelledAt": "Cancelled on",
+      "detailTitle": "Order details",
+      "agreedTotal": "Agreed total",
+      "tracking": "Tracking reference",
+      "shipmentDocuments": "Shipment documents"
     },
     "offers": {
       "none": "No offers yet",
-      "noneText": "Verified companies are reviewing your request. We'll notify you when offers arrive.",
-      "selectedBanner": "You selected {{partner}}. Your selection is preliminary until final approval.",
-      "approvedBanner": "{{partner}} was approved. Your shipment is in progress.",
+      "noneText": "Matching companies are reviewing your request. Their offers appear here as soon as they send them.",
       "compare": "Compare offers",
       "showCards": "Show cards",
       "partner": "Partner",
       "total": "Total cost",
-      "transit": "Transit time",
-      "days": "{{formatted}} days",
-      "includes": {
-        "freight": "Freight",
-        "customs": "Customs clearance",
-        "insurance": "Insurance",
-        "door_delivery": "Door delivery"
-      },
-      "validUntil": "Valid until",
       "status": {
-        "pending": "Waiting for your decision",
-        "selected": "Selected (awaiting approval)",
-        "approved": "Approved",
-        "rejected": "Rejected"
+        "submitted": "Waiting for your decision",
+        "accepted": "Accepted",
+        "rejected": "Rejected",
+        "not_selected": "Not selected",
+        "order_cancelled": "Order cancelled"
       },
-      "lowest": "Lowest",
       "accept": "Accept",
       "acceptTitle": "Accept the offer from {{partner}}?",
-      "acceptText": "Your selection is preliminary until final approval.",
-      "accepted": "Offer selected. Waiting for final approval.",
+      "acceptText": "Accepting this offer is final. Other offers will be closed.",
+      "accepted": "Offer accepted. Your shipment is in progress.",
       "reject": "Reject",
       "rejectTitle": "Reject the offer from {{partner}}?",
-      "rejectText": "You can tell the company why (optional).",
+      "rejectText": "You can tell the company why (optional, up to 300 characters).",
       "rejected": "Offer rejected.",
       "ask": "Ask a question",
       "askTitle": "Ask a question",
-      "askText": "The company answers through MirhalGo. You'll get a notification.",
+      "askText": "The company answers through MirhalGo. The reply appears under the offer.",
       "question": "Your question",
       "send": "Send",
-      "questionSent": "Your question was sent."
+      "questionSent": "Your question was sent.",
+      "inProgressBanner": "Your shipment is in progress.",
+      "winner": {
+        "title": "The company handling your shipment",
+        "name": "Company name",
+        "email": "Email",
+        "phone": "Phone",
+        "whatsapp": "WhatsApp"
+      },
+      "rejectReason": "Reason (optional)",
+      "rejectionReason": "Rejection reason",
+      "submittedAt": "Offer date",
+      "updated": "Updated",
+      "new": "New",
+      "details": "Offer details",
+      "noDetails": "The company added no further details.",
+      "questions": "Questions and replies",
+      "awaitingReply": "Waiting for the company reply",
+      "reply": "Company reply",
+      "statusLabel": "Status",
+      "validUntil": "Valid until {{date}}",
+      "expiredNote": "This offer has expired and can no longer be accepted.",
+      "withdrawnNote": "Withdrawn by the company"
     },
     "timeline": {
-      "submitted": "Submitted",
-      "under_review": "Under review",
-      "offers_received": "Offers received",
-      "selected": "Offer selected",
-      "approved": "Approved",
-      "in_progress": "In progress",
-      "completed": "Completed",
-      "pending": "Not yet",
-      "closed": {
-        "cancelled": "The request was cancelled.",
-        "rejected": "The request was rejected by our team."
-      }
+      "under_review": "Request submitted",
+      "awaiting_offers": "Request sent to companies",
+      "offers_received": "First offer received",
+      "in_progress": "Offer accepted, shipment in progress",
+      "delivered": "The company marked it delivered",
+      "completed": "Order completed",
+      "cancelled": "Request cancelled",
+      "empty": "No steps recorded yet.",
+      "awaiting_payment": "Awaiting payment"
     },
     "companies": {
       "introTitle": "Verified shipping partners",
@@ -245,19 +256,12 @@
       "title": "Reviews",
       "sort": "Sort reviews",
       "newest": "Newest",
-      "top": "Most helpful",
-      "empty": "No reviews yet.",
-      "likeCount": "Helpful ({{count}})",
-      "dislikeCount": "Not helpful ({{count}})"
+      "highest": "Highest rated",
+      "empty": "No reviews yet."
     },
     "rate": {
       "title": "Rate this company",
-      "locked": "You can rate a company after it completes an order for you.",
-      "stars": "Your rating",
-      "comment": "Comment (optional)",
-      "submit": "Submit rating",
-      "thanks": "Thank you for your rating!",
-      "done": "You rated this company {{rating}} / 5. Thank you!"
+      "fromOrders": "You can rate a company from My Orders after it completes an order for you."
     },
     "account": {
       "nav": "Account sections",
@@ -831,6 +835,22 @@
           "screenshots": "Screenshots"
         }
       }
+    },
+    "review": {
+      "prompt": "How did the company do?",
+      "overall": "Overall rating",
+      "sub": {
+        "communication": "Communication",
+        "punctuality": "Punctuality",
+        "value": "Value for money"
+      },
+      "optional": "Optional",
+      "comment": "Comment (optional)",
+      "submit": "Send rating",
+      "saved": "Thank you for your rating.",
+      "yours": "Your rating",
+      "edit": "Edit rating",
+      "companyReply": "The company's reply"
     }
   }
 }

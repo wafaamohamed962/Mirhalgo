@@ -66,11 +66,10 @@
       "under_review": "قيد المراجعة",
       "awaiting_offers": "بانتظار العروض",
       "offers_received": "وصلت عروض",
-      "awaiting_approval": "بانتظار الموافقة النهائية",
       "in_progress": "قيد التنفيذ",
+      "delivered": "تم التسليم، بانتظار تأكيدك",
       "completed": "مكتمل",
-      "cancelled": "ملغى",
-      "rejected": "مرفوض"
+      "cancelled": "ملغى"
     },
     "orders": {
       "search": "ابحث برقم الطلب",
@@ -82,10 +81,10 @@
         "all": "الكل",
         "awaiting_offers": "بانتظار العروض",
         "offers_received": "وصلت عروض",
-        "awaiting_approval": "بانتظار الموافقة",
         "in_progress": "قيد التنفيذ",
+        "delivered": "تم التسليم",
         "completed": "مكتملة",
-        "closed": "ملغاة / مرفوضة"
+        "cancelled": "ملغاة"
       },
       "resultCount": "الطلبات: {{count}}",
       "loadMore": "عرض المزيد",
@@ -101,7 +100,6 @@
       "viewOffers": "عرض العروض",
       "detailsOf": "تفاصيل الطلب {{reference}}",
       "viewOffersOf": "عرض عروض الطلب {{reference}}",
-      "detailTitle": "تفاصيل الطلب",
       "detailTabs": "أقسام الطلب",
       "detailTab": {
         "details": "التفاصيل",
@@ -112,78 +110,91 @@
       "service": "الخدمة",
       "cancel": "إلغاء الطلب",
       "cancelTitle": "إلغاء هذا الطلب؟",
-      "cancelText": "ستتوقف الشركات عن إرسال العروض. يمكنك ذكر السبب (اختياري).",
-      "reason": "السبب (اختياري)",
+      "cancelText": "ستتوقف الشركات عن إرسال العروض، ولا يعود هذا الطلب إلى رصيد طلباتك. اذكر سبب الإلغاء.",
       "cancelled": "تم إلغاء الطلب.",
       "cancelledBanner": "تم إلغاء هذا الطلب.",
-      "reasonWas": "السبب: {{reason}}"
-    },
-    "orderFields": {
-      "route": "المسار",
-      "mode": "طريقة الشحن",
-      "goods": "البضائع",
-      "weight": "الوزن / الحجم",
-      "customs": "التخليص الجمركي",
-      "vehicle": "المركبة",
-      "pickupDate": "موعد الاستلام",
-      "sites": "المواقع",
-      "items": "المنتجات",
-      "service": "الخدمة",
-      "delivery": "عنوان التوصيل"
+      "reasonWas": "السبب: {{reason}}",
+      "newOffer": "عرض جديد",
+      "cancelReason": "سبب الإلغاء",
+      "confirmReceipt": "تأكيد الاستلام",
+      "confirmReceiptTitle": "تأكيد استلام الشحنة؟",
+      "confirmReceiptText": "سيكتمل الطلب ويعود رصيد طلباتك إلى 5 طلبات.",
+      "received": "تم تأكيد الاستلام واكتمل الطلب.",
+      "deliveredBanner": "سجلت الشركة تسليم الشحنة. أكّد الاستلام لإكمال الطلب، وإلا يكتمل تلقائيًا بعد 7 أيام من التسليم.",
+      "completedBanner": "اكتمل هذا الطلب.",
+      "completedAuto": "اكتمل هذا الطلب تلقائيًا بعد 7 أيام من التسليم.",
+      "submittedData": "بيانات الطلب",
+      "attachments": "المرفقات",
+      "dates": "التواريخ",
+      "deliveredAt": "تاريخ التسليم",
+      "completedAt": "تاريخ الاكتمال",
+      "cancelledAt": "تاريخ الإلغاء",
+      "detailTitle": "تفاصيل الطلب",
+      "agreedTotal": "الإجمالي المتفق عليه",
+      "tracking": "مرجع التتبع",
+      "shipmentDocuments": "مستندات الشحنة"
     },
     "offers": {
       "none": "لا توجد عروض بعد",
-      "noneText": "تراجع الشركات الموثّقة طلبك، وسنبلغك فور وصول العروض.",
-      "selectedBanner": "اخترت {{partner}}. اختيارك مبدئي حتى الموافقة النهائية.",
-      "approvedBanner": "تمت الموافقة على {{partner}}، وشحنتك قيد التنفيذ.",
+      "noneText": "تراجع الشركات المطابقة طلبك الآن، وتظهر عروضها هنا فور إرسالها.",
       "compare": "مقارنة العروض",
       "showCards": "عرض البطاقات",
       "partner": "الشريك",
       "total": "التكلفة الإجمالية",
-      "transit": "مدة الشحن",
-      "days": "{{formatted}} يوم",
-      "includes": {
-        "freight": "الشحن",
-        "customs": "التخليص الجمركي",
-        "insurance": "التأمين",
-        "door_delivery": "التوصيل إلى الباب"
-      },
-      "validUntil": "صالح حتى",
       "status": {
-        "pending": "بانتظار قرارك",
-        "selected": "مختار (بانتظار الموافقة)",
-        "approved": "تمت الموافقة",
-        "rejected": "مرفوض"
+        "submitted": "بانتظار قرارك",
+        "accepted": "مقبول",
+        "rejected": "مرفوض",
+        "not_selected": "لم يتم اختياره",
+        "order_cancelled": "أُلغي الطلب"
       },
-      "lowest": "الأقل",
       "accept": "قبول",
       "acceptTitle": "قبول عرض {{partner}}؟",
-      "acceptText": "اختيارك مبدئي حتى الموافقة النهائية.",
-      "accepted": "تم اختيار العرض. بانتظار الموافقة النهائية.",
+      "acceptText": "قبول هذا العرض نهائي، وستُغلق العروض الأخرى.",
+      "accepted": "تم قبول العرض. شحنتك قيد التنفيذ.",
       "reject": "رفض",
       "rejectTitle": "رفض عرض {{partner}}؟",
-      "rejectText": "يمكنك ذكر السبب للشركة (اختياري).",
+      "rejectText": "يمكنك ذكر السبب للشركة (اختياري، 300 حرف بحد أقصى).",
       "rejected": "تم رفض العرض.",
       "ask": "طرح سؤال",
       "askTitle": "طرح سؤال",
-      "askText": "ترد الشركة عبر مرحال جو، وسيصلك إشعار بذلك.",
+      "askText": "ترد الشركة عبر مرحال جو، ويظهر الرد تحت العرض.",
       "question": "سؤالك",
       "send": "إرسال",
-      "questionSent": "تم إرسال سؤالك."
+      "questionSent": "تم إرسال سؤالك.",
+      "inProgressBanner": "شحنتك قيد التنفيذ.",
+      "winner": {
+        "title": "بيانات الشركة المنفذة",
+        "name": "اسم الشركة",
+        "email": "البريد الإلكتروني",
+        "phone": "رقم الهاتف",
+        "whatsapp": "واتساب"
+      },
+      "rejectReason": "سبب الرفض (اختياري)",
+      "rejectionReason": "سبب الرفض",
+      "submittedAt": "تاريخ العرض",
+      "updated": "تم التحديث",
+      "new": "جديد",
+      "details": "تفاصيل العرض",
+      "noDetails": "لم تذكر الشركة تفاصيل إضافية.",
+      "questions": "الأسئلة والردود",
+      "awaitingReply": "بانتظار رد الشركة",
+      "reply": "رد الشركة",
+      "statusLabel": "الحالة",
+      "validUntil": "صالح حتى {{date}}",
+      "expiredNote": "انتهت صلاحية هذا العرض، ولا يمكن قبوله.",
+      "withdrawnNote": "سحبته الشركة"
     },
     "timeline": {
-      "submitted": "تم الإرسال",
-      "under_review": "قيد المراجعة",
-      "offers_received": "وصلت عروض",
-      "selected": "تم اختيار عرض",
-      "approved": "تمت الموافقة",
-      "in_progress": "قيد التنفيذ",
-      "completed": "مكتمل",
-      "pending": "لم يبدأ بعد",
-      "closed": {
-        "cancelled": "تم إلغاء الطلب.",
-        "rejected": "رفض فريقنا الطلب."
-      }
+      "under_review": "تم إرسال الطلب",
+      "awaiting_offers": "تم إرسال الطلب إلى الشركات",
+      "offers_received": "وصل أول عرض",
+      "in_progress": "تم قبول عرض، والشحنة قيد التنفيذ",
+      "delivered": "سجلت الشركة التسليم",
+      "completed": "اكتمل الطلب",
+      "cancelled": "تم إلغاء الطلب",
+      "empty": "لا توجد مراحل مسجلة بعد.",
+      "awaiting_payment": "بانتظار الدفع"
     },
     "companies": {
       "introTitle": "شركاء شحن موثّقون",
@@ -245,19 +256,12 @@
       "title": "التقييمات",
       "sort": "ترتيب التقييمات",
       "newest": "الأحدث",
-      "top": "الأكثر فائدة",
-      "empty": "لا توجد تقييمات بعد.",
-      "likeCount": "مفيد ({{count}})",
-      "dislikeCount": "غير مفيد ({{count}})"
+      "highest": "الأعلى تقييمًا",
+      "empty": "لا توجد تقييمات بعد."
     },
     "rate": {
       "title": "قيّم الشركة",
-      "locked": "يمكنك تقييم الشركة بعد أن تنفّذ لك طلبًا.",
-      "stars": "تقييمك",
-      "comment": "تعليق (اختياري)",
-      "submit": "إرسال التقييم",
-      "thanks": "شكرًا على تقييمك!",
-      "done": "قيّمت هذه الشركة {{rating}} / ٥. شكرًا لك!"
+      "fromOrders": "يمكنك تقييم الشركة من صفحة طلباتي بعد أن تُكمل لك طلبًا."
     },
     "account": {
       "nav": "أقسام الحساب",
@@ -831,6 +835,22 @@
           "screenshots": "صور الشاشة"
         }
       }
+    },
+    "review": {
+      "prompt": "ما تقييمك لأداء الشركة؟",
+      "overall": "التقييم العام",
+      "sub": {
+        "communication": "التواصل",
+        "punctuality": "الالتزام بالمواعيد",
+        "value": "القيمة مقابل السعر"
+      },
+      "optional": "اختياري",
+      "comment": "تعليق (اختياري)",
+      "submit": "إرسال التقييم",
+      "saved": "شكرًا لتقييمك.",
+      "yours": "تقييمك",
+      "edit": "تعديل التقييم",
+      "companyReply": "رد الشركة"
     }
   }
 }

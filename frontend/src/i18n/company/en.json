@@ -18,12 +18,21 @@
       "offers": "Our submitted offers",
       "competitors": "Competitor offers",
       "inquiries": "Client inquiries",
-      "settings": "Account settings"
+      "settings": "Account settings",
+      "shipments": "Shipments",
+      "reviews": "Reviews",
+      "reports": "Reports",
+      "support": "Help & Support",
+      "notifications": "Notifications"
     },
     "badges": {
       "requests": "requests without our offer",
-      "offers": "offers under review",
-      "inquiries": "inquiries awaiting reply"
+      "offers": "offers awaiting the client response",
+      "inquiries": "inquiries awaiting reply",
+      "shipments": "shipments need an update",
+      "reviews": "new reviews",
+      "settings": "alerts",
+      "support": "new replies"
     },
     "categories": {
       "sea": "Sea freight & customs",
@@ -39,13 +48,18 @@
     "onOrder": "On request {{id}}",
     "suspended": "The platform administration has suspended offer submission for your account. Please contact support.",
     "offerStatus": {
-      "under_review": "Under review",
+      "submitted": "Awaiting client response",
       "accepted": "Accepted",
-      "rejected": "Rejected"
+      "rejected": "Rejected",
+      "not_selected": "Not selected",
+      "order_cancelled": "Order cancelled",
+      "withdrawn": "Withdrawn",
+      "expired": "Expired"
     },
     "orderStatus": {
-      "open": "Accepting offers",
-      "awarded": "Offer accepted",
+      "open": "Receiving offers",
+      "in_progress": "In progress",
+      "delivered": "Delivered, awaiting client confirmation",
       "completed": "Completed",
       "cancelled": "Cancelled"
     },
@@ -58,9 +72,7 @@
         "offersSubmitted": "Offers submitted",
         "offersAccepted": "Offers accepted",
         "offersRejected": "Offers rejected",
-        "completedOrders": "Completed orders",
-        "avgResponseHours": "Average response time",
-        "onTimeRate": "On-time delivery rate"
+        "completedOrders": "Completed orders"
       },
       "viewAll": "View all",
       "awaitingOffer": {
@@ -79,20 +91,41 @@
         "title": "Recent account activity",
         "empty": "No account activity yet."
       },
-      "hoursUnit": "h"
+      "period": {
+        "label": "Period",
+        "all": "All time",
+        "month": "This month",
+        "30d": "Last 30 days"
+      },
+      "kpiLink": "{{label}}: view offers",
+      "blockError": "This section could not be loaded.",
+      "extras": {
+        "activeShipments": "Active shipments",
+        "averageRating": "Average rating",
+        "documentsExpiringSoon": "Documents expiring soon",
+        "reviews": "{{count}} reviews"
+      }
     },
     "activity": {
+      "request_matched": "A new request matching your services arrived: {{orderId}}.",
       "offer_submitted": "Offer {{offerId}} was submitted on request {{orderId}}.",
       "offer_updated": "Offer {{offerId}} on request {{orderId}} was edited.",
-      "offer_accepted": "Offer {{offerId}} on request {{orderId}} was accepted.",
-      "offer_rejected": "Offer {{offerId}} on request {{orderId}} was rejected.",
+      "offer_accepted": "The client accepted offer {{offerId}} on request {{orderId}}.",
+      "offer_rejected": "The client rejected offer {{offerId}} on request {{orderId}}.",
+      "offer_not_selected": "Offer {{offerId}} was not selected: the client accepted another offer on request {{orderId}}.",
+      "order_cancelled": "The client cancelled request {{orderId}}.",
       "inquiry_received": "Inquiry {{inquiryId}} arrived on request {{orderId}}.",
       "inquiry_replied": "A reply was sent to inquiry {{inquiryId}}.",
-      "request_assigned": "The platform administration assigned request {{orderId}} to your company.",
-      "privacy_on": "Hiding our offers from competitor companies was turned on.",
-      "privacy_off": "Hiding our offers from competitor companies was turned off.",
-      "contact_updated": "The contact details were updated.",
-      "password_changed": "The password was changed."
+      "order_delivered": "Request {{orderId}} was marked as delivered.",
+      "order_completed": "Request {{orderId}} was completed.",
+      "offer_withdrawn": "Offer {{offerId}} on {{orderId}} was withdrawn",
+      "offer_expired": "Offer {{offerId}} expired",
+      "shipment_updated": "Shipment {{orderId}} was updated",
+      "review_received": "New review on {{orderId}}",
+      "review_replied": "Reply sent to the review of {{orderId}}",
+      "privacy_changed": "Offer privacy setting changed",
+      "member_joined": "A new member joined the team",
+      "member_deactivated": "A team member was deactivated"
     },
     "templates": {
       "sea": "Sea freight & customs",
@@ -102,9 +135,9 @@
       "china": "China purchasing & shipping"
     },
     "requests": {
-      "note": "Only requests that the platform administration has assigned to you, based on your approved activity category, appear here.",
+      "note": "Open requests that match your approved services appear here as soon as the client sends them.",
       "search": "Search requests",
-      "searchPlaceholder": "Order ID or service type",
+      "searchPlaceholder": "Order ID, e.g. MG1024",
       "columns": {
         "order": "Order ID",
         "date": "Date",
@@ -114,17 +147,62 @@
         "actions": "Actions"
       },
       "youHave": "(you have {{count}})",
-      "compareOffers": "Compare the offers on request {{id}} ({{count}})",
       "details": "Details",
       "detailsFor": "Details of request {{id}}",
       "submitAdditional": "Submit additional offer",
-      "empty": "No requests are assigned to you right now.",
-      "noResults": "No requests match your search."
+      "empty": "No open requests match your services right now.",
+      "noResults": "No requests match your search.",
+      "views": "Requests view",
+      "available": "Available",
+      "hiddenTab": "Not interested",
+      "hiddenEmpty": "No hidden requests.",
+      "notInterested": "Not interested",
+      "restore": "Restore",
+      "hidden": "Request {{id}} hidden. Find it under \"Not interested\".",
+      "restored": "Request {{id}} restored.",
+      "pagination": "Pages",
+      "pageOf": "Page {{page}} of {{pages}} · {{total}} requests",
+      "previous": "Previous",
+      "next": "Next",
+      "filters": {
+        "any": "All",
+        "from": "From",
+        "to": "To",
+        "unviewed": "Not viewed yet",
+        "service": {
+          "label": "Service",
+          "international": "International shipping",
+          "domestic": "Domestic land",
+          "china": "Chinese sites"
+        },
+        "mode": {
+          "label": "Shipping mode",
+          "sea": "Sea",
+          "air": "Air",
+          "land": "Land"
+        },
+        "sort": {
+          "label": "Sort",
+          "newest": "Newest first",
+          "oldest": "Oldest first"
+        }
+      }
     },
     "details": {
       "title": "Request {{id}} details",
       "privacy": "The client’s contact details are hidden. All communication goes through the platform after offer approval.",
-      "attachments": "Attachments"
+      "attachments": "Attachments",
+      "client": {
+        "title": "Client details",
+        "note": "Only your company sees these details, after the client accepted your offer.",
+        "name": "Name",
+        "phone": "Phone",
+        "whatsapp": "WhatsApp",
+        "businessName": "Business name",
+        "receiverName": "Receiver name",
+        "receiverPhone": "Receiver phone",
+        "address": "Address"
+      }
     },
     "comparison": {
       "title": "Price comparison — request {{id}}",
@@ -146,7 +224,7 @@
       "title": "Submit an offer on request {{id}}",
       "editTitle": "Edit offer {{id}}",
       "intro": "Every template field is optional; the total cost is required. You can type the numbers in Arabic or English digits.",
-      "editNote": "An offer can be edited while it is under review, and it stays under review after saving.",
+      "editNote": "An offer can be edited while it awaits the client response and the request is still receiving offers.",
       "optional": "(optional)",
       "amount": "Amount",
       "currency": "Currency",
@@ -158,7 +236,7 @@
       "egpAmount": "Amount in Egyptian pounds",
       "send": "Send offer",
       "saveEdit": "Save changes",
-      "submitted": "Offer {{id}} was sent and is now under review.",
+      "submitted": "Offer {{id}} was sent and now awaits the client response.",
       "updated": "The changes to offer {{id}} were saved.",
       "leaveTitle": "Close the offer form?",
       "leaveText": "The details you entered in this offer will not be saved.",
@@ -182,15 +260,40 @@
         "weightCost": "Weight cost",
         "productPurchaseCost": "Product purchase cost",
         "shippingDays": "Shipping duration"
+      },
+      "validUntil": "Valid until",
+      "validUntilHint": "From today up to {{max}} days. The client cannot accept it afterwards.",
+      "inclusions": "The price includes / excludes",
+      "notSpecified": "Not specified",
+      "included": "Included",
+      "excluded": "Not included",
+      "inclusionsNote": "Notes on the price",
+      "terms": "Terms & notes",
+      "termsHint": "Up to 1000 characters. Shown to the client.",
+      "duplicateNote": "A new offer pre-filled from {{id}}. Check the values and the validity date.",
+      "inclusion": {
+        "customs_duties": "Customs duties",
+        "vat": "VAT",
+        "port_charges": "Port charges",
+        "insurance": "Insurance",
+        "door_delivery": "Door delivery",
+        "loading_unloading": "Loading / unloading",
+        "packaging": "Packaging",
+        "storage": "Storage"
       }
     },
     "offers": {
-      "note": "Offers can only be edited while under review. You can submit more than one offer on the same request.",
+      "note": "An offer can be edited while it awaits the client response and the request is still receiving offers. You can submit more than one offer on the same request.",
       "stats": {
-        "all": "Total",
-        "under_review": "Under review",
+        "all": "All",
+        "submitted": "Awaiting response",
         "accepted": "Accepted",
-        "rejected": "Rejected"
+        "rejected": "Rejected",
+        "not_selected": "Not selected",
+        "completed": "Completed",
+        "order_cancelled": "Order cancelled",
+        "withdrawn": "Withdrawn",
+        "expired": "Expired"
       },
       "filterLabel": "Filter offers by status",
       "search": "Search offers",
@@ -203,10 +306,27 @@
       "noDetails": "No template fields were filled in this offer.",
       "inDays": "days",
       "edit": "Edit offer",
-      "compare": "Compare prices",
       "rejectionReason": "Rejection reason",
       "empty": "You have not submitted any offers yet.",
-      "noResults": "No offers match your search or filter."
+      "noResults": "No offers match your search or filter.",
+      "orderStatus": "Order status",
+      "markDelivered": "Mark as delivered",
+      "markDeliveredFor": "Mark request {{id}} as delivered",
+      "deliveredConfirm": {
+        "title": "Mark request {{id}} as delivered",
+        "text": "The client will be asked to confirm receipt. Without a confirmation within 7 days, the order completes automatically.",
+        "confirm": "Yes, it was delivered"
+      },
+      "delivered": "The delivery was recorded.",
+      "validUntil": "Valid until {{date}}",
+      "by": "by {{name}}",
+      "withdraw": "Withdraw offer",
+      "withdrawTitle": "Withdraw offer {{id}}?",
+      "withdrawText": "The client will see \"Withdrawn by the company\". This cannot be undone.",
+      "withdrawReason": "Reason (optional)",
+      "withdrawn": "Offer withdrawn.",
+      "withdrawnNote": "Withdrawn by the company",
+      "duplicate": "Duplicate as new offer"
     },
     "competitors": {
       "note": "Competitor names are hidden, and companies that chose to hide their offers are not shown.",
@@ -248,7 +368,11 @@
       "leaveTitle": "Close the inquiry without sending the reply?",
       "leaveText": "The reply you wrote will not be saved.",
       "empty": "No client inquiries yet.",
-      "noResults": "No inquiries match your search or filter."
+      "noResults": "No inquiries match your search or filter.",
+      "attachment": "Attach a file (optional)",
+      "attachmentHint": "One PDF or image, up to 5 MB.",
+      "quickReply": "Quick reply",
+      "quickReplyPick": "Choose a saved reply"
     },
     "settings": {
       "company": "Company data",
@@ -270,12 +394,24 @@
       "contactNote": "The platform administration uses these contact details with you. They do not change your login email.",
       "save": "Save",
       "contactSaved": "The contact details were saved.",
-      "privacy": "Offer privacy",
+      "privacy": {
+        "note": "Competitor companies see an anonymous label and totals only.",
+        "hideOffers": "Hide our offers from competitor companies",
+        "logged": "Every change is recorded in the activity log."
+      },
       "hideOffers": "Hide our offers from competitor companies",
       "privacyNote": "Your offers stay fully visible to the platform administration and the client. Competitor companies only see how many companies hide their offers.",
       "privacyOn": "Your offers are now hidden from competitor companies.",
       "privacyOff": "Your offers are now visible to competitor companies, without your company name.",
-      "submission": "Offer submission status",
+      "submission": {
+        "allowed": "Allowed",
+        "suspended": "Suspended",
+        "reason": {
+          "document_expired": "A required document expired.",
+          "administration": "Suspended by the administration."
+        },
+        "readOnly": "Set by MirhalGo; it cannot be changed here."
+      },
       "submissionStatus": {
         "allowed": "Allowed",
         "suspended": "Suspended"
@@ -287,16 +423,516 @@
       "confirmPassword": "Confirm the new password",
       "changePassword": "Change password",
       "passwordChanged": "The password was changed.",
-      "demo": {
-        "title": "Demo tools",
-        "note": "These tools appear in development and staging only.",
-        "suspend": "Simulate a suspension of offer submission",
-        "suspendNote": "Shows the suspended state the platform administration can set.",
-        "reset": "Reset demo data",
-        "resetTitle": "Reset the demo data?",
-        "resetText": "Every change you made on this account is deleted and the data returns to its first state.",
-        "resetDone": "The demo data was reset."
+      "comingSoon": "Editing the contact details, the privacy setting and the password here is coming soon.",
+      "section": "Settings section",
+      "saved": "Changes saved.",
+      "unsaved": "Unsaved changes",
+      "leaveTitle": "Leave without saving?",
+      "leaveText": "Your changes in this tab will be lost.",
+      "readOnly": "Your role can view this section but not change it.",
+      "countries": {
+        "EG": "Egypt",
+        "SA": "Saudi Arabia",
+        "AE": "United Arab Emirates"
+      },
+      "tabs": {
+        "profile": "Company profile",
+        "services": "Services & coverage",
+        "documents": "Documents",
+        "account": "Account & login",
+        "contact": "Contact details",
+        "team": "Team",
+        "notifications": "Notifications",
+        "privacy": "Privacy",
+        "submission": "Offer submission",
+        "preferences": "Preferences",
+        "billing": "Billing",
+        "danger": "Danger zone"
+      },
+      "profile": {
+        "legal": "Legal data",
+        "legalNote": "Locked. To change it, open a support ticket.",
+        "legalName": "Legal company name",
+        "country": "Country",
+        "cr": "Commercial register no.",
+        "tax": "Tax no.",
+        "requestChange": "Request a change",
+        "ticketSubject": "Legal data change request",
+        "logo": "Logo",
+        "logoHint": "PNG, JPG or WEBP up to 2 MB, cropped to a square.",
+        "noLogo": "No logo",
+        "uploadLogo": "Upload logo",
+        "logoSaved": "Logo updated.",
+        "preview": "Preview public profile",
+        "noRating": "No rating yet",
+        "completed": "{{count}} completed orders",
+        "public": "Public profile",
+        "displayName": "Display name",
+        "displayNameHint": "Shown to clients after acceptance and in the directory.",
+        "years": "Years in business",
+        "aboutAr": "About the company (Arabic)",
+        "aboutEn": "About the company (English)",
+        "fleet": "Fleet size",
+        "website": "Website",
+        "social": {
+          "facebook": "Facebook",
+          "instagram": "Instagram",
+          "linkedin": "LinkedIn",
+          "x": "X"
+        },
+        "representative": "Representative name",
+        "representativeTitle": "Job title",
+        "region": "Region",
+        "city": "City",
+        "street": "Street address"
+      },
+      "services": {
+        "note": "Changes inside approved activities apply to new orders only. New activities wait for review.",
+        "pending": "Pending review: {{activities}}.",
+        "activities": "Activities",
+        "activitiesHint": "At least one activity.",
+        "activity": {
+          "international": "International shipping",
+          "domestic": "Domestic land",
+          "china": "Chinese sites"
+        },
+        "modes": "Shipping modes",
+        "mode": {
+          "air": "Air",
+          "sea": "Sea",
+          "land": "Land"
+        },
+        "scope": {
+          "shipping": "Shipping",
+          "customs": "Customs clearance",
+          "both": "Shipping + customs"
+        },
+        "allRegions": "All regions of our country",
+        "regions": "Covered regions",
+        "vehicles": "Vehicle types",
+        "vehicle": {
+          "pickup": "Pickup",
+          "box_truck": "Box truck",
+          "trailer": "Trailer",
+          "refrigerated": "Refrigerated",
+          "other": "Other"
+        },
+        "vehicleOther": "Other vehicle type",
+        "sites": "Sites",
+        "site": {
+          "1688": "1688",
+          "shein": "SHEIN",
+          "alibaba": "Alibaba",
+          "taobao": "Taobao",
+          "other": "Other"
+        },
+        "siteOther": "Other site",
+        "chinaServices": "China services",
+        "chinaService": {
+          "purchasing": "Purchasing",
+          "consolidation": "Consolidation",
+          "shipping_to_egypt": "Shipping to Egypt"
+        },
+        "scopeLegend": "Services"
+      },
+      "documents": {
+        "note": "The current version of each document. Reminders come 30 and 7 days before expiry.",
+        "types": {
+          "commercial_register": "Commercial register",
+          "tax_card": "Tax card",
+          "customs_license": "Customs license"
+        },
+        "status": {
+          "approved": "Approved",
+          "pending_review": "Pending review",
+          "expired": "Expired",
+          "expiring_soon": "Expiring soon",
+          "superseded": "Replaced",
+          "rejected": "Rejected"
+        },
+        "uploaded": "uploaded {{date}}",
+        "expires": "expires {{date}}",
+        "view": "View",
+        "pending": "Waiting for review",
+        "history": "Previous versions",
+        "replace": "Replace a document",
+        "replaceNote": "The new file is reviewed first; the current one stays valid until it is approved.",
+        "type": "Document",
+        "expiry": "Expiry date (optional)",
+        "expiryHint": "Used for reminders and suspension.",
+        "file": "File",
+        "fileHint": "PDF, JPG or PNG up to 5 MB.",
+        "upload": "Upload",
+        "uploadedToast": "Document uploaded for review."
+      },
+      "account": {
+        "name": "Name",
+        "firstName": "First name",
+        "lastName": "Last name",
+        "email": "Login email",
+        "emailNote": "We send a code to the new address; your old address gets a security alert.",
+        "newEmail": "New email",
+        "currentPassword": "Current password",
+        "sendCode": "Send code",
+        "codeSent": "Code sent to the new email.",
+        "enterCode": "Enter the code sent to {{email}}.",
+        "code": "Verification code",
+        "confirmEmail": "Confirm new email",
+        "emailChanged": "Login email changed.",
+        "phone": "Phone number",
+        "password": "Password",
+        "passwordNote": "Every other session is signed out after a change.",
+        "newPassword": "New password",
+        "confirmPassword": "Confirm new password",
+        "changePassword": "Change password",
+        "passwordChanged": "Password changed. Other sessions were signed out.",
+        "sessions": "Active sessions",
+        "thisDevice": "This device",
+        "lastActive": "last active {{date}}",
+        "signOut": "Sign out",
+        "signOutOthers": "Sign out of all other devices",
+        "signedOut": "Session signed out.",
+        "signedOutAll": "Other devices signed out.",
+        "logins": "Login history (last 20)",
+        "when": "Date",
+        "device": "Device",
+        "result": "Result",
+        "success": "Success",
+        "failure": "Failed",
+        "twoFactor": "Two-factor authentication",
+        "comingSoon": "Coming soon"
+      },
+      "contact": {
+        "note": "Separate from the login email. Clients see these after acceptance.",
+        "email": "Contact email",
+        "operations": "Operations email",
+        "operationsHint": "Receives company notices (documents, suspension). Defaults to the contact email.",
+        "phone": "Contact phone",
+        "whatsapp": "WhatsApp"
+      },
+      "team": {
+        "members": "Members",
+        "count": "{{count}} of {{max}} members",
+        "you": "You",
+        "deactivated": "Deactivated",
+        "joined": "joined {{date}}",
+        "lastLogin": "last login {{date}}",
+        "roleFor": "Role of {{name}}",
+        "deactivate": "Deactivate",
+        "reactivate": "Reactivate",
+        "remove": "Remove",
+        "deactivateTitle": "Deactivate {{name}}?",
+        "deactivateText": "They are signed out of every session at once and cannot log in.",
+        "removeTitle": "Remove {{name}}?",
+        "removeText": "They leave the team and their account is closed. Their past work stays.",
+        "removed": "Member removed.",
+        "invite": "Invite a member",
+        "inviteNote": "The link works once and expires in 7 days. An email that already has an account cannot be invited.",
+        "full": "The member limit is reached.",
+        "email": "Email",
+        "role": "Role",
+        "send": "Send invitation",
+        "invited": "Invitation sent.",
+        "pending": "Pending invitations",
+        "expires": "expires {{date}}",
+        "expired": "expired",
+        "resend": "Resend",
+        "resent": "Invitation sent again.",
+        "revoke": "Revoke",
+        "revoked": "Invitation revoked.",
+        "transfer": "Transfer ownership",
+        "transferNote": "To an active Manager. You become a Manager.",
+        "noManagers": "There is no active Manager to transfer to.",
+        "newOwner": "New owner",
+        "transferAction": "Transfer",
+        "transferred": "Ownership transferred."
+      },
+      "notifications": {
+        "note": "Your own preferences, for each event.",
+        "event": "Event",
+        "inApp": "In-app",
+        "email": "Email",
+        "security": "Security alerts (email or password changed, new sign-in) are always on.",
+        "daily": "Daily summary email of new matching requests (instead of one email each)"
+      },
+      "preferences": {
+        "language": "Default language",
+        "currency": "Default currency for offers",
+        "validity": "Default offer validity (days)",
+        "validityHint": "1 to 60 days.",
+        "quickReplies": "Quick-reply templates",
+        "quickRepliesNote": "Shared by your team, up to {{max}}.",
+        "replyTitle": "Title",
+        "replyText": "Text",
+        "addReply": "Add template",
+        "removeReply": "Remove template",
+        "replyInvalid": "Every template needs a title and at least 10 characters of text.",
+        "languages": {
+          "ar": "Arabic",
+          "en": "English"
+        }
+      },
+      "billing": {
+        "profile": "Billing profile",
+        "note": "Used on future invoices. Payments are not enabled yet.",
+        "legalName": "Legal billing name",
+        "taxNumber": "Tax / VAT number",
+        "address": "Billing address",
+        "email": "Billing email",
+        "methods": "Payment methods & payout account",
+        "methodsSoon": "Coming soon. No card or bank details are collected now.",
+        "invoices": "Invoices",
+        "noInvoices": "No invoices yet"
+      },
+      "danger": {
+        "title": "Deactivate company account",
+        "note": "Allowed only without active shipments. Open offers are withdrawn and every member is blocked. Data is kept; reactivation goes through support.",
+        "warning": "This signs every member out immediately.",
+        "typeName": "Type the company name: {{name}}",
+        "action": "Deactivate account",
+        "confirmTitle": "Deactivate the company account?",
+        "confirmText": "Your team will no longer be able to log in.",
+        "done": "Company account deactivated."
       }
+    },
+    "avatarMenu": "Account menu of {{name}}",
+    "myAccount": "My account",
+    "companyProfile": "Company profile",
+    "logout": "Log out",
+    "roles": {
+      "owner": "Owner",
+      "manager": "Manager",
+      "agent": "Agent"
+    },
+    "banners": {
+      "suspended": {
+        "document_expired": "Offer submission is suspended because a required document expired. Upload the renewed document. Current shipments continue.",
+        "administration": "Offer submission is suspended by the administration. Current shipments continue."
+      },
+      "documentExpired": "A required document has expired.",
+      "openDocuments": "Open documents",
+      "pendingServiceChange": "Your new activities are pending review and are not used for matching yet."
+    },
+    "shipments": {
+      "intro": "Accepted orders whose winning offer is ours: post progress updates and documents until the client confirms receipt.",
+      "note": "Note (optional)",
+      "tabsLabel": "Shipment status",
+      "tabs": {
+        "active": "Active",
+        "delivered": "Delivered (awaiting client)",
+        "completed": "Completed"
+      },
+      "empty": {
+        "active": "No active shipments.",
+        "delivered": "No shipments awaiting the client.",
+        "completed": "No completed shipments yet."
+      },
+      "search": "Search shipments",
+      "searchPlaceholder": "Order number or client name",
+      "from": "Accepted from",
+      "to": "Accepted to",
+      "columns": {
+        "service": "Service",
+        "total": "Agreed total",
+        "accepted": "Accepted on",
+        "milestone": "Current milestone"
+      },
+      "needsUpdate": "Needs an update",
+      "noUpdates": "No updates yet",
+      "detailTitle": "Shipment {{id}}",
+      "acceptedOn": "Accepted on {{date}}",
+      "progress": "Progress",
+      "by": "by {{name}}",
+      "internal": "Internal",
+      "shared": "Shared with the client",
+      "milestone": "Milestone",
+      "tracking": "Tracking reference",
+      "trackingHint": "B/L, AWB, container or truck number (optional).",
+      "file": "File (optional)",
+      "fileHint": "PDF or image, up to 10 MB.",
+      "visibleToClient": "Visible to the client",
+      "addUpdate": "Add update",
+      "updateAdded": "Update added.",
+      "onlyDeliveredLeft": "Only \"Delivered\" is left: use \"Mark as delivered\".",
+      "awaitingClient": "Delivered: waiting for the client to confirm receipt (completes automatically after 7 days).",
+      "documents": "Shipment documents",
+      "noDocuments": "No documents yet.",
+      "documentType": "Document type",
+      "documentHint": "PDF or image, up to 10 MB.",
+      "shareWithClient": "Share with the client",
+      "uploadDocument": "Upload document",
+      "documentAdded": "Document uploaded.",
+      "download": "Download",
+      "agreedOffer": "Agreed offer",
+      "documentTypes": {
+        "bill_of_lading": "Bill of lading",
+        "airway_bill": "Air waybill",
+        "commercial_invoice": "Commercial invoice",
+        "customs_papers": "Customs papers",
+        "packing_list": "Packing list",
+        "delivery_note": "Delivery note",
+        "other": "Other"
+      }
+    },
+    "reviews": {
+      "note": "Ratings from clients of completed orders. Averages are calculated by MirhalGo.",
+      "count": "{{count}} reviews",
+      "distribution": "Ratings by stars",
+      "sub": {
+        "communication": "Communication",
+        "punctuality": "Punctuality",
+        "value": "Value for money"
+      },
+      "filter": "Filter by stars",
+      "all": "All",
+      "empty": "No reviews yet.",
+      "edited": "edited",
+      "ourReply": "Our reply",
+      "reply": "Your reply",
+      "replyHint": "Public, once per review, up to 500 characters. Editable for 24 hours.",
+      "replyAction": "Reply",
+      "editReply": "Edit reply",
+      "sendReply": "Send reply",
+      "replySaved": "Reply saved.",
+      "report": "Report",
+      "reportTitle": "Report this review?",
+      "reportText": "It will be kept for review by the MirhalGo team.",
+      "reported": "Review reported.",
+      "reportedTag": "Reported"
+    },
+    "reports": {
+      "note": "Calculated from your real data for the chosen period (refreshed every 5 minutes).",
+      "period": "Period",
+      "ranges": {
+        "month": "This month",
+        "3m": "Last 3 months",
+        "12m": "Last 12 months",
+        "custom": "Custom"
+      },
+      "from": "From",
+      "to": "To",
+      "pickDates": "Choose a start and an end date.",
+      "print": "Print",
+      "exportCsv": "Export CSV",
+      "noData": "No data for this period.",
+      "showTable": "Show as a table",
+      "label": "Item",
+      "count": "Count",
+      "rate": "Acceptance rate",
+      "offers": "Offers",
+      "amount": "Amount",
+      "average": "Average rating",
+      "member": "Member",
+      "acceptedShort": "accepted {{rate}}",
+      "acceptanceNote": "Accepted ÷ (accepted + rejected + not selected), by month of submission.",
+      "volumeNote": "Sum of accepted offer totals, per currency (currencies are never added together).",
+      "titles": {
+        "funnel": "Offers funnel",
+        "acceptance": "Acceptance rate",
+        "by_service": "By service",
+        "shipments": "Shipments",
+        "volume": "Business volume",
+        "ratings": "Ratings trend",
+        "team": "Team performance"
+      },
+      "funnel": {
+        "submitted": "Submitted",
+        "accepted": "Accepted",
+        "rejected": "Rejected",
+        "notSelected": "Not selected",
+        "withdrawn": "Withdrawn",
+        "expired": "Expired",
+        "orderCancelled": "Order cancelled",
+        "awaiting": "Awaiting response"
+      },
+      "shipments": {
+        "active": "Accepted (became active)",
+        "delivered": "Delivered",
+        "completed": "Completed"
+      }
+    },
+    "support": {
+      "newTicket": "New ticket",
+      "send": "Send",
+      "choose": "Choose",
+      "category": "Category",
+      "categories": {
+        "technical": "Technical",
+        "account": "Account",
+        "legal_change": "Legal data change",
+        "billing": "Billing",
+        "other": "Other"
+      },
+      "status": {
+        "open": "Open",
+        "in_progress": "In progress",
+        "resolved": "Resolved"
+      },
+      "subject": "Subject",
+      "order": "Related order (optional)",
+      "orderHint": "For example MG1001",
+      "message": "Message",
+      "attachment": "Attachment (optional)",
+      "attachmentHint": "One PDF or image, up to 5 MB.",
+      "created": "Ticket {{id}} sent to the support team.",
+      "myTickets": "My tickets",
+      "noTickets": "No tickets yet.",
+      "faqTitle": "Frequently asked questions",
+      "faqSearch": "Search the questions",
+      "faqEmpty": "No matching questions.",
+      "contact": "Contact us",
+      "whatsapp": "WhatsApp",
+      "team": "MirhalGo support",
+      "you": "You",
+      "reply": "Your message",
+      "replyHint": "At least 10 characters. A resolved ticket opens again.",
+      "ticketNote": "The support team replies here and by email notification.",
+      "faq": {
+        "matching": {
+          "q": "Which requests do we receive?",
+          "a": "Requests that match your approved services: activity, shipping mode, clearance, covered regions and Chinese sites. Matching happens once, when the client submits."
+        },
+        "offers": {
+          "q": "Can we send more than one offer?",
+          "a": "Yes. You can edit or withdraw an offer while the client has not decided."
+        },
+        "validity": {
+          "q": "What happens when an offer expires?",
+          "a": "After the \"Valid until\" date the offer expires and the client can no longer accept it."
+        },
+        "shipments": {
+          "q": "How do we update a shipment?",
+          "a": "Open Shipments, add milestones in order, share files with the client, then mark it delivered."
+        },
+        "documents": {
+          "q": "What if a document expires?",
+          "a": "You get reminders 30 and 7 days before. When a required document expires, new offers are suspended until a renewed one is approved."
+        },
+        "reviews": {
+          "q": "Who can rate us?",
+          "a": "Only the client of a completed order, once. You can reply once."
+        },
+        "billing": {
+          "q": "Do we pay anything now?",
+          "a": "No. Payments are not enabled yet; invoices will appear in Settings → Billing."
+        },
+        "team": {
+          "q": "How do we add team members?",
+          "a": "The Owner invites Managers and Agents from Settings → Team (up to 10 members)."
+        }
+      }
+    },
+    "invitation": {
+      "title": "Join the team",
+      "intro": "Hello {{name}}, {{company}} invited you to join as {{role}}. Complete your account to continue.",
+      "invalid": "This invitation link is invalid or has expired. Ask the company owner for a new one.",
+      "phone": "Phone number",
+      "gender": "Gender",
+      "male": "Male",
+      "female": "Female",
+      "password": "Password",
+      "confirm": "Confirm password",
+      "accept": "Accept and create account"
     }
   }
 }

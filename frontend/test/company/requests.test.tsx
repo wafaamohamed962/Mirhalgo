@@ -1,12 +1,14 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import type { CompanyRequest } from '@mirhalgo/shared';
 import RequestsPage from '../../src/features/companyPortal/pages/RequestsPage';
-import { COMPANIES } from '../../src/mocks/company/fixtures';
-import { companyFetch, renderCompany, resetCompanyMocks, server } from './renderCompany';
+import { SELF_ID } from './fixtures';
+import { companyFetch, fakeApi, renderCompany, resetCompanyMocks, server } from './renderCompany';
 
-/* Available requests (MW_004 spec B4): list, search, details, comparison, URL modals. */
+/*
+ * Available requests (MW_005 spec §5): matched open orders, search, "New" from the server,
+ * details without client data (the winner gets it), URL modals, suspension.
+ */
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 afterAll(() => server.close());
@@ -20,10 +22,14 @@ const renderRequests = (path = '/company/requests') =>
 /** The desktop table (the phone cards repeat the same content, hidden by CSS). */
 const table = async () => within(await screen.findByRole('table', {}, { timeout: 5000 }));
 const row = async (id: string) => within((await table()).getByText(id).closest('tr')!);
+const CLIENT_VALUES = ['منى عبد الرحمن', 'كريم حسن', 'سارة محمود', 'أحمد يوسف', '+2010'];
 
 describe('Available requests', { timeout: 20_000 }, () => {
-  it('assigned requests, newest first, with every column', async () => {
-    const requests = await companyFetch<CompanyRequest[]>('/requests');
+  it('matched open requests only, newest first, with every column', async () => {
+    const requests = await companyFetch<CompanyRequestPage>('/requests').then((page) => page.items);
+    expect(
+      requests.every((r) => r.status === 'awaiting_offers' || r.status === 'offers_received'),
+    ).toBe(true);
     renderRequests();
     const rows = (await table()).getAllByRole('row').slice(1);
     expect(rows).toHaveLength(requests.length);
@@ -36,50 +42,50 @@ describe('Available requests', { timeout: 20_000 }, () => {
       'Status',
       'Actions',
     ]);
-    expect(
-      screen.getByText(/Only requests that the platform administration has assigned/),
-    ).toBeInTheDocument();
+    expect(within(rows[0]!).getByText('Receiving offers')).toBeInTheDocument();
   });
 
-  it('offers column: the total opens the comparison, "(you have N)", additional offer label', async () => {
-    const requests = await companyFetch<CompanyRequest[]>('/requests');
-    const withOurs = requests.find((r) => r.ourOffersCount > 0 && r.status === 'open')!;
+  it('offers column: the total and "(you have N)" (no comparison link); additional offer label', async () => {
+    const requests = await companyFetch<CompanyRequestPage>('/requests').then((page) => page.items);
+    const withOurs = requests.find((r) => r.ourOffersCount > 0)!;
     renderRequests();
     const r = await row(withOurs.id);
+    expect(r.getByText(String(withOurs.offersCount))).toBeInTheDocument();
     expect(r.getByText(`(you have ${withOurs.ourOffersCount})`)).toBeInTheDocument();
     expect(
       r.getByRole('button', { name: `Submit additional offer — ${withOurs.id}` }),
     ).toBeInTheDocument();
-    expect(
-      r.getByRole('button', {
-        name: `Compare the offers on request ${withOurs.id} (${withOurs.offersCount})`,
-      }),
-    ).toBeInTheDocument();
-
-    const closed = requests.find((x) => x.status !== 'open')!;
-    expect(
-      (await row(closed.id)).queryByRole('button', { name: /Submit/ }),
-    ).not.toBeInTheDocument();
+    expect(r.queryByRole('button', { name: /Compare/ })).not.toBeInTheDocument();
   });
 
-  it('search by order id or service type, kept in the URL', async () => {
+  it('search by order id (server side), kept in the URL; "Not interested" hides and restores', async () => {
     const user = userEvent.setup();
+    const [first] = await companyFetch<CompanyRequestPage>('/requests').then((page) => page.items);
     const router = renderRequests();
     await table();
-    await user.type(screen.getByRole('searchbox', { name: 'Search requests' }), 'SHEIN');
-    await waitFor(() => expect(router.state.location.search).toBe('?search=SHEIN'));
-    const rows = (await table()).getAllByRole('row').slice(1);
-    expect(rows.length).toBeGreaterThan(0);
-    for (const r of rows) expect(within(r).getByText('SHEIN')).toBeInTheDocument();
+    await user.type(screen.getByRole('searchbox', { name: 'Search requests' }), first!.id);
+    await waitFor(() => expect(router.state.location.search).toBe(`?search=${first!.id}`));
+    await waitFor(async () => expect((await table()).getAllByRole('row').slice(1)).toHaveLength(1));
+
+    await user.click(
+      (await row(first!.id)).getByRole('button', { name: `Not interested — ${first!.id}` }),
+    );
+    expect(await screen.findByText(/hidden\. Find it under/)).toBeInTheDocument();
+    expect(fakeApi().state.hidden.has(first!.id)).toBe(true);
+    await user.click(screen.getByRole('tab', { name: /Not interested/ }));
+    // the table (md+) and the phone cards both render in jsdom
+    const [restore] = await screen.findAllByRole('button', { name: `Restore — ${first!.id}` });
+    await user.click(restore!);
+    await waitFor(() => expect(fakeApi().state.hidden.has(first!.id)).toBe(false));
 
     await user.clear(screen.getByRole('searchbox'));
     await user.type(screen.getByRole('searchbox'), 'zzz');
     expect(await screen.findByText('No requests match your search.')).toBeInTheDocument();
   });
 
-  it('details: privacy notice, sections without contact data, "New" goes away, Esc closes', async () => {
+  it('details: privacy notice, no contact data or address; opening marks it viewed on the server', async () => {
     const user = userEvent.setup();
-    const requests = await companyFetch<CompanyRequest[]>('/requests');
+    const requests = await companyFetch<CompanyRequestPage>('/requests').then((page) => page.items);
     const id = requests.find((r) => r.category === 'chinese_sites')!.id;
     const router = renderRequests();
     expect((await row(id)).getByText('New')).toBeInTheDocument();
@@ -88,26 +94,53 @@ describe('Available requests', { timeout: 20_000 }, () => {
 
     const dialog = within(await screen.findByRole('dialog', { name: `Request ${id} details` }));
     expect(await dialog.findByText(/contact details are hidden/)).toBeInTheDocument();
-    // the China sections, and the client type (the only contact field a company sees)
     expect(await dialog.findByRole('heading', { name: 'Order' })).toBeInTheDocument();
     expect(dialog.getByRole('heading', { name: 'Shipping & delivery' })).toBeInTheDocument();
     expect(dialog.getByText('Client type')).toBeInTheDocument();
-    expect(dialog.getByText('Attachments')).toBeInTheDocument();
-    // the fixture client and receiver never reach the company
-    for (const value of ['منى عبد الرحمن', 'كريم حسن', 'سارة محمود', 'أحمد يوسف', '+2010']) {
-      expect(screen.getByRole('dialog').textContent).not.toContain(value);
-    }
+    expect(dialog.queryByText('Client details')).not.toBeInTheDocument();
+    const text = screen.getByRole('dialog').textContent!;
+    for (const value of CLIENT_VALUES) expect(text).not.toContain(value);
+
+    expect(fakeApi().state.orders.find((o) => o.id === id)!.firstViewedAt).not.toBeNull();
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(router.state.location.search).toBe('');
-    expect((await row(id)).queryByText('New')).not.toBeInTheDocument();
+    await waitFor(async () => expect((await row(id)).queryByText('New')).not.toBeInTheDocument());
+  });
+
+  it('after the client accepts our offer: we see the client contact; the order leaves the list', async () => {
+    const requests = await companyFetch<CompanyRequestPage>('/requests').then((page) => page.items);
+    const target = requests.find((r) => r.ourOffersCount > 0)!;
+    const ours = fakeApi().state.offers.find(
+      (o) => o.orderId === target.id && o.companyId === SELF_ID && o.status === 'submitted',
+    )!;
+    fakeApi().helpers.acceptOffer(ours.id);
+    renderRequests(`/company/requests?order=${target.id}`);
+    const dialog = within(
+      await screen.findByRole(
+        'dialog',
+        { name: `Request ${target.id} details` },
+        { timeout: 5000 },
+      ),
+    );
+    expect(await dialog.findByText('Client details')).toBeInTheDocument();
+    expect(dialog.getByText('In progress')).toBeInTheDocument();
+    expect(dialog.queryByText(/contact details are hidden/)).not.toBeInTheDocument();
+    // no Submit offer on an order that is no longer open
+    expect(dialog.queryByRole('button', { name: /Submit/ })).not.toBeInTheDocument();
+    expect((await table()).queryByText(target.id)).not.toBeInTheDocument();
   });
 
   it('a link opens the modal directly; closing removes the params (nothing to go back to)', async () => {
     const user = userEvent.setup();
-    const router = renderRequests('/company/requests?order=MG1029');
+    const [first] = await companyFetch<CompanyRequestPage>('/requests').then((page) => page.items);
+    const router = renderRequests(`/company/requests?order=${first!.id}`);
     expect(
-      await screen.findByRole('dialog', { name: 'Request MG1029 details' }, { timeout: 5000 }),
+      await screen.findByRole(
+        'dialog',
+        { name: `Request ${first!.id} details` },
+        { timeout: 5000 },
+      ),
     ).toBeInTheDocument();
     await user.click(
       within(screen.getByRole('dialog')).getAllByRole('button', { name: 'Close' })[0]!,
@@ -116,30 +149,17 @@ describe('Available requests', { timeout: 20_000 }, () => {
     expect(router.state.historyAction).toBe('REPLACE');
   });
 
-  it('comparison: our offers, "Competitor company #N", hidden companies counted, never named', async () => {
-    const user = userEvent.setup();
-    const requests = await companyFetch<CompanyRequest[]>('/requests');
-    const target = requests.find((r) => r.ourOffersCount > 0 && r.offersCount > r.ourOffersCount)!;
-    renderRequests();
-    await user.click((await row(target.id)).getByRole('button', { name: /^Compare the offers/ }));
+  it('a request we were never matched to: not found', async () => {
+    const other = fakeApi().state.orders.find((o) => !o.matched)!;
+    renderRequests(`/company/requests?order=${other.id}`);
     const dialog = within(
-      await screen.findByRole('dialog', { name: `Price comparison — request ${target.id}` }),
+      await screen.findByRole('dialog', { name: `Request ${other.id} details` }, { timeout: 5000 }),
     );
-    expect(await dialog.findByText('Our offers')).toBeInTheDocument();
-    expect(dialog.getAllByText(/^OF-\d{6}$/).length).toBe(target.ourOffersCount);
-    const text = screen.getByRole('dialog').textContent!;
-    for (const company of COMPANIES.slice(1)) {
-      expect(text).not.toContain(company.legalName);
-      expect(text).not.toContain(company.id);
-    }
-    expect(text).toMatch(/Competitor company #1|No visible offers from other companies/);
+    expect(await dialog.findByRole('alert')).toBeInTheDocument();
   });
 
   it('offer submission suspended: an explanation and disabled Submit buttons', async () => {
-    await companyFetch('/demo/offer-submission', {
-      method: 'PATCH',
-      body: JSON.stringify({ status: 'suspended' }),
-    });
+    fakeApi().helpers.setOfferSubmission('suspended');
     renderRequests();
     expect(
       await screen.findByText(/suspended offer submission/, {}, { timeout: 5000 }),

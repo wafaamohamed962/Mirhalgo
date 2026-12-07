@@ -37,7 +37,12 @@
       "contactTitle": "New contact message",
       "companySubject": "New company application — {{reference}}",
       "companyTitle": "New company application",
-      "companyNote": "Pending review. Documents are only available in the admin panel."
+      "companyNote": "Pending review. Documents are only available in the admin panel.",
+      "ticketTitle": "New support ticket",
+      "ticketReplyTitle": "New message on a support ticket",
+      "ticketSubject": "Support ticket {{reference}}",
+      "ticketReplySubject": "New message on support ticket {{reference}}",
+      "ticketNote": "Answer with: npm run ticket-reply -w backend -- {{reference}} \"your reply\""
     },
     "labels": {
       "name": "Name",
@@ -46,7 +51,193 @@
       "reference": "Reference",
       "company": "Company",
       "region": "Region",
-      "activities": "Activities"
+      "activities": "Activities",
+      "category": "Category",
+      "subject": "Subject",
+      "order": "Order"
+    },
+    "invitation": {
+      "subject": "You are invited to join a company on MirhalGo",
+      "title": "Team invitation",
+      "body": "Hello {{name}}, {{company}} invited you to join its team on MirhalGo as {{role}}.",
+      "expiry": "The invitation link works once and expires in {{days}} days.",
+      "action": "Accept the invitation"
+    },
+    "roles": {
+      "owner": "Owner",
+      "manager": "Manager",
+      "agent": "Agent"
+    },
+    "emailChange": {
+      "subject": "Confirm your new email",
+      "title": "Confirm your new email address",
+      "body": "Use this code to confirm the change of your login email. It expires in {{minutes}} minutes."
+    },
+    "documentTypes": {
+      "commercial_register": "Commercial register",
+      "tax_card": "Tax card",
+      "customs_license": "Customs license"
+    },
+    "unsubscribe": {
+      "text": "You receive this email because of your notification settings.",
+      "link": "Stop these emails",
+      "doneTitle": "Done",
+      "done": "You will no longer receive this type of email. You can change this any time in the notification settings.",
+      "invalid": "This link is not valid."
+    },
+    "securityNote": "This is a security notice and cannot be turned off.",
+    "openPortal": "Open MirhalGo",
+    "dailySummary": {
+      "subject": "Your daily summary of new requests",
+      "title": "New matching requests",
+      "body": "{{count}} new requests matched your company in the last 24 hours."
+    },
+    "notifications": {
+      "request_matched": {
+        "title": "New matching request {{orderId}}",
+        "body": "A new request matching your services is waiting for your offer."
+      },
+      "offer_accepted": {
+        "title": "Your offer was accepted ({{orderId}})",
+        "body": "The client accepted your offer {{offerId}}. The shipment is now in progress."
+      },
+      "offer_rejected": {
+        "title": "Your offer was rejected ({{orderId}})",
+        "body": "The client rejected your offer {{offerId}}."
+      },
+      "offer_not_selected": {
+        "title": "Your offer was not selected ({{orderId}})",
+        "body": "The client chose another offer for request {{orderId}}."
+      },
+      "offer_expired": {
+        "title": "Your offer expired ({{orderId}})",
+        "body": "Your offer {{offerId}} passed its validity date before the client decided."
+      },
+      "inquiry_received": {
+        "title": "New client question ({{orderId}})",
+        "body": "A client asked a question about your offer {{offerId}}."
+      },
+      "order_delivered": {
+        "title": "Order {{orderId}} delivered",
+        "body": "The shipment of order {{orderId}} was marked as delivered."
+      },
+      "order_completed": {
+        "title": "Order {{orderId}} completed",
+        "body": "Order {{orderId}} is now completed."
+      },
+      "review_received": {
+        "title": "New review ({{orderId}})",
+        "body": "The client rated your company for order {{orderId}}."
+      },
+      "document_expiring": {
+        "title": "{{documentType}} expires soon",
+        "body": "Your {{documentType}} expires in {{days}} days. Upload the renewed document from the settings."
+      },
+      "document_expired": {
+        "title": "{{documentType}} expired",
+        "body": "Your {{documentType}} has expired. Upload the renewed document from the settings."
+      },
+      "offers_suspended": {
+        "title": "Offer submission suspended",
+        "body": "Offer submission is suspended because a required document expired. Current shipments continue."
+      },
+      "invitation_accepted": {
+        "title": "{{memberName}} joined your team",
+        "body": "{{memberName}} accepted the invitation and joined your company team."
+      },
+      "member_deactivated": {
+        "title": "{{memberName}} was deactivated",
+        "body": "The team member {{memberName}} was deactivated and signed out."
+      },
+      "ticket_replied": {
+        "title": "Support replied to {{ticketId}}",
+        "body": "The support team replied to your ticket {{ticketId}}."
+      },
+      "offer_received": {
+        "title": "New offer on {{orderId}}",
+        "body": "You received a new offer on your request {{orderId}}."
+      },
+      "offer_updated": {
+        "title": "An offer was updated ({{orderId}})",
+        "body": "A company updated its offer on your request {{orderId}}."
+      },
+      "offer_withdrawn": {
+        "title": "An offer was withdrawn ({{orderId}})",
+        "body": "A company withdrew its offer on your request {{orderId}}."
+      },
+      "inquiry_replied": {
+        "title": "Your question was answered ({{orderId}})",
+        "body": "The company replied to your question about request {{orderId}}."
+      },
+      "shipment_updated": {
+        "title": "Shipment update ({{orderId}})",
+        "body": "There is a new update on the shipment of your order {{orderId}}."
+      },
+      "review_requested": {
+        "title": "Rate your shipping company ({{orderId}})",
+        "body": "Your order {{orderId}} is completed. Tell us how the company did."
+      },
+      "review_replied": {
+        "title": "The company replied to your review",
+        "body": "The company replied to your review of order {{orderId}}."
+      },
+      "email_changed": {
+        "title": "Your login email was changed",
+        "body": "The login email of your MirhalGo account was changed. If you did not do this, contact support at once."
+      },
+      "password_changed": {
+        "title": "Your password was changed",
+        "body": "The password of your MirhalGo account was changed and your other sessions were signed out. If you did not do this, contact support at once."
+      },
+      "new_login": {
+        "title": "New sign-in to your account",
+        "body": "Your account was signed in from a new device ({{device}}). If this was not you, change your password."
+      }
+    }
+  },
+  "reports": {
+    "titles": {
+      "funnel": "Offers funnel",
+      "acceptance": "Acceptance rate",
+      "by_service": "By service",
+      "shipments": "Shipments",
+      "volume": "Business volume",
+      "ratings": "Ratings trend",
+      "team": "Team performance"
+    },
+    "columns": {
+      "stage": "Stage",
+      "count": "Count",
+      "percent": "Percent (%)",
+      "month": "Month",
+      "rate": "Acceptance rate (%)",
+      "submitted": "Submitted",
+      "accepted": "Accepted",
+      "rejected": "Rejected",
+      "notSelected": "Not selected",
+      "withdrawn": "Withdrawn",
+      "expired": "Expired",
+      "orderCancelled": "Order cancelled",
+      "awaiting": "Awaiting response",
+      "category": "Service",
+      "offers": "Offers",
+      "active": "Active",
+      "delivered": "Delivered",
+      "completed": "Completed",
+      "currency": "Currency",
+      "amount": "Amount",
+      "total": "Total",
+      "average": "Average rating",
+      "reviews": "Reviews",
+      "member": "Member"
+    },
+    "categories": {
+      "sea": "Sea freight",
+      "international_land": "International land",
+      "domestic_land": "Domestic land",
+      "air": "Air freight",
+      "shein": "SHEIN",
+      "chinese_sites": "Chinese sites"
     }
   }
 }

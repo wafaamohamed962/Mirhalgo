@@ -19,6 +19,7 @@ export function PortalShell({
   header,
   mobile,
   mainClassName,
+  content,
 }: {
   homeTo: string;
   labels: { home: string; nav: string; skip: string; collapse: string; expand: string };
@@ -32,6 +33,8 @@ export function PortalShell({
   /** Mobile navigation (bottom bar, drawer), rendered after the page. */
   mobile?: ReactNode;
   mainClassName?: string;
+  /** The page; default: the route outlet (MW_006: the company portal adds its banners). */
+  content?: ReactNode;
 }) {
   const ToggleIcon = collapsed ? PanelLeftOpen : PanelLeftClose;
   return (
@@ -87,9 +90,7 @@ export function PortalShell({
           tabIndex={-1}
           className={cn('flex-1 px-4 py-6 sm:px-6 print:p-0', mainClassName)}
         >
-          <div className="mx-auto w-full max-w-site">
-            <Outlet />
-          </div>
+          <div className="mx-auto w-full max-w-site">{content ?? <Outlet />}</div>
         </main>
       </div>
 

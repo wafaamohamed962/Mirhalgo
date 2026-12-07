@@ -1,9 +1,8 @@
-import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { TEMPLATE_OF } from '@mirhalgo/shared';
+import { TEMPLATE_OF, isOrderOpen } from '@mirhalgo/shared';
 import { Alert, Button, Modal, QueryState } from '../../../components/ui';
 import { useCompanyAccount, useCompanyRequest } from '../../../services/api/companyQueries';
-import { useSeen } from '../seen';
+import { useRefreshListsWhenOpened } from '../useRefreshListsWhenOpened';
 import { OfferModal } from './OfferModal';
 
 /**
@@ -14,10 +13,9 @@ export function OfferModalRoute({ orderId, onClose }: { orderId: string; onClose
   const { t } = useTranslation();
   const request = useCompanyRequest(orderId);
   const suspended = useCompanyAccount().data?.offerSubmission === 'suspended';
-  const { markSeen } = useSeen();
-  useEffect(() => markSeen('request', orderId), [markSeen, orderId]);
+  useRefreshListsWhenOpened(request.data);
 
-  if (request.data?.status === 'open') {
+  if (request.data && isOrderOpen(request.data.status)) {
     return (
       <OfferModal
         orderId={orderId}

@@ -1,15 +1,5 @@
-import { delay, http, HttpResponse, passthrough, type JsonBodyType } from 'msw';
-import {
-  CANCELLABLE_STATUSES,
-  ORDER_REFERENCE_PATTERN,
-  ORDER_TABS,
-  type ApiError,
-  type CompanyProfile,
-  type ErrorCode,
-  type NotificationEvent,
-  type OrderSummary,
-  type OrderTab,
-} from '@mirhalgo/shared';
+import { delay, http, HttpResponse, type JsonBodyType } from 'msw';
+import type { ApiError, ErrorCode, NotificationEvent } from '@mirhalgo/shared';
 import type { MockDb } from './db';
 
 /*
@@ -18,7 +8,6 @@ import type { MockDb } from './db';
  * (`onUnhandledFrame: 'bypass'`, decision 17).
  */
 
-const ORDERS_PAGE_SIZE = 5;
 const OTP_DEMO_CODE = '123456';
 
 const ok = (data: JsonBodyType, status = 200) => HttpResponse.json({ ok: true, data }, { status });
@@ -35,32 +24,11 @@ const omit = <T extends object, K extends keyof T>(value: T, keys: readonly K[])
     K
   >;
 
-const summary = (order: MockDb['orders'][number]): OrderSummary =>
-  omit(order, ['details', 'offers', 'timeline', 'cancelReason']);
-
-const inTab = (tab: OrderTab, status: OrderSummary['status']) =>
-  tab === 'all' ||
-  status === tab ||
-  (tab === 'closed' && (status === 'cancelled' || status === 'rejected'));
-
-const card = (company: CompanyProfile) =>
-  omit(company, [
-    'about',
-    'yearsInBusiness',
-    'services',
-    'coveredGovernorates',
-    'allGovernorates',
-    'canRate',
-    'myRating',
-  ]);
-
 export function createHandlers(db: MockDb, { latency = 400 }: { latency?: number } = {}) {
   /** Realistic latency (spec B2), skipped in unit tests. */
   const wait = () => (latency ? delay(latency) : Promise.resolve());
   const api = (path: string) => `*/api${path}`;
   const body = async <T>(request: Request) => (await request.json().catch(() => ({}))) as T;
-  const findOrder = (orderId: string) => db.orders.find((o) => o.id === orderId);
-  const findCompany = (companyId: string) => db.companies.find((c) => c.id === companyId);
 
   return [
     // ── profile & quota ─────────────────────────────────────────────────────
@@ -93,153 +61,10 @@ export function createHandlers(db: MockDb, { latency = 400 }: { latency?: number
     // GET /me/summary and the drafts are the real API (MW_003 B2/B3): not mocked, they pass
     // through to the server.
 
-    // ── orders ─────────────────────────────────────────────────────────────
-    http.get(api('/orders'), async ({ request }) => {
-      await wait();
-      const params = new URL(request.url).searchParams;
-      const tab = (params.get('tab') ?? 'all') as OrderTab;
-      const search = (params.get('search') ?? '').trim().toUpperCase();
-      const cursor = Number(params.get('cursor') ?? 0);
-      const sorted = [...db.orders].sort((a, b) =>
-        params.get('sort') === 'oldest'
-          ? a.createdAt.localeCompare(b.createdAt)
-          : b.createdAt.localeCompare(a.createdAt),
-      );
-      const searched = sorted.filter((o) => !search || o.reference.includes(search));
-      const matching = searched.filter((o) => inTab(tab, o.status));
-      const counts = Object.fromEntries(
-        ORDER_TABS.map((t) => [t, searched.filter((o) => inTab(t, o.status)).length]),
-      );
-      const items = matching.slice(cursor, cursor + ORDERS_PAGE_SIZE).map(summary);
-      const next = cursor + ORDERS_PAGE_SIZE;
-      return ok({
-        items,
-        total: matching.length,
-        counts,
-        withNewOffers: db.orders.filter((o) => o.newOffers > 0).length,
-        nextCursor: next < matching.length ? next : null,
-      });
-    }),
-    http.get(api('/orders/:id'), async ({ params }) => {
-      // a real order reference (MW_003 B4: GET /orders/:reference, success page) is the real API
-      if (ORDER_REFERENCE_PATTERN.test(String(params.id))) return passthrough();
-      await wait();
-      const order = findOrder(String(params.id));
-      if (!order) return fail(404, 'NOT_FOUND');
-      order.newOffers = 0; // opened
-      return ok(order);
-    }),
-    http.post(api('/orders/:id/cancel'), async ({ params, request }) => {
-      await wait();
-      const order = findOrder(String(params.id));
-      if (!order) return fail(404, 'NOT_FOUND');
-      if (!CANCELLABLE_STATUSES.includes(order.status)) return fail(409, 'VALIDATION_ERROR');
-      order.status = 'cancelled';
-      order.cancelReason = (await body<{ reason?: string }>(request)).reason ?? null;
-      order.updatedAt = now();
-      return ok(order);
-    }),
-    http.post(api('/orders/:id/offers/:offerId/accept'), async ({ params }) => {
-      await wait();
-      const order = findOrder(String(params.id));
-      const offer = order?.offers.find((o) => o.id === params.offerId);
-      if (!order || !offer) return fail(404, 'NOT_FOUND');
-      if (order.status !== 'offers_received' || offer.status !== 'pending') {
-        return fail(409, 'VALIDATION_ERROR');
-      }
-      offer.status = 'selected';
-      order.status = 'awaiting_approval';
-      order.updatedAt = now();
-      order.timeline.push({ step: 'selected', at: now() });
-      return ok(order);
-    }),
-    http.post(api('/orders/:id/offers/:offerId/reject'), async ({ params }) => {
-      await wait();
-      const offer = findOrder(String(params.id))?.offers.find((o) => o.id === params.offerId);
-      if (!offer) return fail(404, 'NOT_FOUND');
-      offer.status = 'rejected';
-      return ok(findOrder(String(params.id))!);
-    }),
-    http.post(api('/orders/:id/offers/:offerId/questions'), async () => (await wait(), ok(null))),
+    // the companies directory and its reviews: the real API since MW_006 §6.2 (a rating
+    // comes only from a completed order: POST /api/orders/:ref/review)
 
-    // ── companies ──────────────────────────────────────────────────────────
-    http.get(api('/companies'), async ({ request }) => {
-      await wait();
-      const params = new URL(request.url).searchParams;
-      const search = (params.get('search') ?? '').trim().toLowerCase();
-      const category = params.get('category');
-      const sort = params.get('sort');
-      const list = db.companies
-        .filter((c) => !search || c.name.toLowerCase().includes(search))
-        .filter((c) => !category || c.categories.includes(category as never))
-        .sort((a, b) => {
-          if (sort === 'name') return a.name.localeCompare(b.name);
-          if (sort === 'most_completed') return b.completedOrders - a.completedOrders;
-          return b.rating - a.rating;
-        });
-      return ok(list.map(card));
-    }),
-    http.get(api('/companies/:id'), async ({ params }) => {
-      await wait();
-      const company = findCompany(String(params.id));
-      return company ? ok(company) : fail(404, 'NOT_FOUND');
-    }),
-    http.get(api('/companies/:id/reviews'), async ({ params, request }) => {
-      await wait();
-      const list = [...(db.reviews[String(params.id)] ?? [])];
-      const top = new URL(request.url).searchParams.get('sort') === 'top';
-      list.sort((a, b) => (top ? b.likes - a.likes : b.createdAt.localeCompare(a.createdAt)));
-      return ok(list);
-    }),
-    http.post(api('/companies/:id/reviews'), async ({ params, request }) => {
-      await wait();
-      const company = findCompany(String(params.id));
-      if (!company) return fail(404, 'NOT_FOUND');
-      if (!company.canRate) return fail(403, 'VALIDATION_ERROR');
-      const { rating, comment } = await body<{ rating: number; comment?: string }>(request);
-      const list = (db.reviews[company.id] ??= []);
-      list.unshift({
-        id: id('r'),
-        author: `${db.me.firstName} ${db.me.lastName.slice(0, 1)}.`,
-        rating,
-        comment: comment ?? '',
-        createdAt: now(),
-        likes: 0,
-        dislikes: 0,
-        myReaction: null,
-      });
-      const total = company.rating * company.reviewsCount + rating;
-      company.reviewsCount += 1;
-      company.rating = Math.round((total / company.reviewsCount) * 10) / 10;
-      company.myRating = rating;
-      return ok(company);
-    }),
-    http.post(api('/companies/:id/reviews/:reviewId/reaction'), async ({ params, request }) => {
-      await wait();
-      const review = db.reviews[String(params.id)]?.find((r) => r.id === params.reviewId);
-      if (!review) return fail(404, 'NOT_FOUND');
-      const { reaction } = await body<{ reaction: 'like' | 'dislike' | null }>(request);
-      if (review.myReaction === 'like') review.likes -= 1;
-      if (review.myReaction === 'dislike') review.dislikes -= 1;
-      if (reaction === 'like') review.likes += 1;
-      if (reaction === 'dislike') review.dislikes += 1;
-      review.myReaction = reaction;
-      return ok(review);
-    }),
-
-    // ── notifications ──────────────────────────────────────────────────────
-    http.get(api('/notifications'), async () => (await wait(), ok(db.notifications))),
-    http.post(api('/notifications/read-all'), async () => {
-      await wait();
-      db.notifications.forEach((n) => (n.read = true));
-      return ok(null);
-    }),
-    http.post(api('/notifications/:id/read'), async ({ params }) => {
-      await wait();
-      const item = db.notifications.find((n) => n.id === params.id);
-      if (item) item.read = true;
-      return ok(null);
-    }),
+    // notifications: the real API since MW_006 (GET /api/notifications, POST /read)
 
     // ── account ────────────────────────────────────────────────────────────
     http.get(

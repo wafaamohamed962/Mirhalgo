@@ -3,14 +3,28 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import { flags } from '../../src/lib/env';
-import { db, profileRow, renderPortal, resetPortalDb, server, apiState } from './renderPortal';
+import { fakeClientReview, seedDemoOrders } from './fakeOrders';
+import {
+  db,
+  notificationsState,
+  orderRecords,
+  profileRow,
+  renderPortal,
+  resetPortalDb,
+  server,
+  apiState,
+} from './renderPortal';
 import { companySelection } from '../../src/features/portal/requests/shared';
 
-/* Customer portal (MW_002 Part B) against the MSW mocks: the same handlers as the preview. */
+/*
+ * Customer portal (MW_002 Part B) against the MSW mocks (the same handlers as the preview).
+ * My Orders is the real API since MW_005: a test fake of it (fakeOrders.ts) with 12 orders.
+ */
 
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
 beforeEach(() => {
   resetPortalDb();
+  seedDemoOrders(orderRecords);
   localStorage.clear();
   window.scrollTo = () => {};
 });
@@ -31,18 +45,21 @@ describe('portal shell (B1)', () => {
     expect(
       await screen.findByRole('button', { name: 'Notifications, 3 unread' }),
     ).toBeInTheDocument();
-    // orders 118 + 117 have unopened offers
-    expect(within(sidebar).getByRole('link', { name: /My Orders/ })).toHaveTextContent('2');
+    // MG1012 and MG1011 have offers the client has not opened (MW_005 spec §6.1)
+    await waitFor(() =>
+      expect(within(sidebar).getByRole('link', { name: /My Orders/ })).toHaveTextContent('2'),
+    );
   });
 
   it('bell: latest notifications, mark all as read', async () => {
     const user = userEvent.setup();
     renderPortal('/app');
     await user.click(await screen.findByRole('button', { name: 'Notifications, 3 unread' }));
-    expect(screen.getAllByText(/New offer on your request/)).toHaveLength(2);
+    expect(await screen.findAllByText(/New offer on your order MG101[12]/)).toHaveLength(2);
+    expect(screen.getByText('New update on the shipment of MG1010.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Mark all as read' }));
     expect(await screen.findByRole('button', { name: 'Notifications' })).toBeInTheDocument();
-    expect(db.notifications.every((n) => n.read)).toBe(true);
+    expect(notificationsState.rows.every((n) => n.readAt)).toBe(true);
   });
 
   it('collapses the sidebar to icons and remembers it', async () => {
@@ -61,11 +78,11 @@ describe('portal shell (B1)', () => {
     const router = renderPortal('/app');
     await user.type(
       await screen.findByRole('searchbox', { name: /Search orders/ }),
-      'MG-R-2026-000117{Enter}',
+      'MG1011{Enter}',
     );
     await waitFor(() => expect(router.state.location.pathname).toBe('/app/orders'));
-    expect(await main().findByText('MG-R-2026-000117')).toBeInTheDocument();
-    expect(main().queryByText('MG-R-2026-000118')).not.toBeInTheDocument();
+    expect(await main().findByText('MG1011')).toBeInTheDocument();
+    expect(main().queryByText('MG1012')).not.toBeInTheDocument();
   });
 });
 
@@ -160,51 +177,78 @@ describe('new request (B3)', () => {
   });
 });
 
-describe('my orders (B4)', () => {
-  it('tabs with counts, load more, search', async () => {
+describe('my orders (MW_005: real API)', () => {
+  it('status tabs with counts, pages of 10 + load more, search, "New offer"', async () => {
     const user = userEvent.setup();
     renderPortal('/app/orders');
-    expect(await main().findByText('Orders: 9')).toBeInTheDocument();
-    expect(main().getByRole('tab', { name: /All/ })).toHaveTextContent('9');
-    expect(main().getAllByRole('article')).toHaveLength(5);
+    expect(await main().findByText('Orders: 12')).toBeInTheDocument();
+    expect(main().getByRole('tab', { name: /All/ })).toHaveTextContent('12');
+    expect(main().getAllByRole('article')).toHaveLength(10);
+    // newest first: MG1012 has two unseen offers
+    const first = main().getAllByRole('article')[0]!;
+    expect(first).toHaveTextContent('MG1012');
+    expect(first).toHaveTextContent('New offers: 2');
     await user.click(main().getByRole('button', { name: 'Load more' }));
-    await waitFor(() => expect(main().getAllByRole('article')).toHaveLength(9));
+    await waitFor(() => expect(main().getAllByRole('article')).toHaveLength(12));
 
-    await user.click(main().getByRole('tab', { name: /Completed/ }));
+    await user.click(main().getByRole('tab', { name: /Delivered/ }));
     expect(await main().findByText('Orders: 2')).toBeInTheDocument();
-    await user.click(main().getByRole('tab', { name: /Cancelled \/ Rejected/ }));
-    expect(await main().findByText('Orders: 2')).toBeInTheDocument();
+    await user.click(main().getByRole('tab', { name: /Cancelled/ }));
+    expect(await main().findByText('Orders: 1')).toBeInTheDocument();
   });
 
-  it('accept an offer (preliminary) and compare offers side by side', async () => {
+  it('offers: anonymous cards, compare, accept is final → winner contact, others not selected', async () => {
     const user = userEvent.setup();
-    renderPortal('/app/orders/ord_118?tab=offers');
+    renderPortal('/app/orders/MG1012?tab=offers');
     expect(await main().findByText('MirhalGo Partner #001')).toBeInTheDocument();
+    expect(main().getByText('MirhalGo Partner #002')).toBeInTheDocument();
+    expect(main().getAllByText('New')).toHaveLength(2);
+    expect(main().queryByText('Nile Shipping Co.')).not.toBeInTheDocument();
 
     await user.click(main().getByRole('button', { name: 'Compare offers' }));
     const table = main().getByRole('table', { name: 'Compare offers' });
-    expect(within(table).getByText('Lowest')).toBeInTheDocument();
+    expect(within(table).getByRole('rowheader', { name: 'Total cost' })).toBeInTheDocument();
     await user.click(main().getByRole('button', { name: 'Show cards' }));
 
     await user.click(main().getAllByRole('button', { name: 'Accept' })[0]!);
     const dialog = screen.getByRole('dialog', {
       name: /Accept the offer from MirhalGo Partner #001/,
     });
-    expect(dialog).toHaveTextContent('preliminary until final approval');
+    expect(dialog).toHaveTextContent('Accepting this offer is final. Other offers will be closed.');
     await user.click(within(dialog).getByRole('button', { name: 'Accept' }));
-    expect(await main().findByText(/You selected MirhalGo Partner #001/)).toBeInTheDocument();
-    expect(main().getByText('Awaiting final approval')).toBeInTheDocument();
-    expect(db.orders.find((o) => o.id === 'ord_118')?.status).toBe('awaiting_approval');
+    expect(await main().findByText('Your shipment is in progress.')).toBeInTheDocument();
+    expect(main().getByText('The company handling your shipment')).toBeInTheDocument();
+    expect(main().getAllByText('Nile Shipping Co.').length).toBeGreaterThan(0);
+    expect(main().getByText('Not selected')).toBeInTheDocument();
+    expect(main().queryByRole('button', { name: 'Accept' })).not.toBeInTheDocument();
+    expect(orderRecords.MG1012!.status).toBe('in_progress');
+    expect(main().queryByRole('button', { name: 'Cancel request' })).not.toBeInTheDocument();
   });
 
-  it('reject an offer with a reason, ask a question', async () => {
+  it('"New" stays for the whole visit, even after a refresh (the server marked them seen)', async () => {
     const user = userEvent.setup();
-    renderPortal('/app/orders/ord_117?tab=offers');
+    renderPortal('/app/orders/MG1012?tab=offers');
+    expect(await main().findAllByText('New')).toHaveLength(2);
+    expect(orderRecords.MG1012!.offers.every((o) => o.seen)).toBe(true);
+    // an action refreshes the order: the new response says isNew:false for both
+    await user.click(main().getAllByRole('button', { name: 'Ask a question' })[0]!);
+    const dialog = screen.getByRole('dialog', { name: 'Ask a question' });
+    await user.type(within(dialog).getByLabelText(/Your question/), 'Is insurance included?');
+    await user.click(within(dialog).getByRole('button', { name: 'Send' }));
+    expect(await main().findByText('Is insurance included?')).toBeInTheDocument();
+    expect(main().getAllByText('New')).toHaveLength(2);
+  });
+
+  it('reject with an optional reason (max 300); ask a question → it shows under the offer', async () => {
+    const user = userEvent.setup();
+    renderPortal('/app/orders/MG1011?tab=offers');
     await user.click((await main().findAllByRole('button', { name: 'Reject' }))[0]!);
     let dialog = screen.getByRole('dialog');
     await user.type(within(dialog).getByLabelText(/Reason/), 'Too expensive');
     await user.click(within(dialog).getByRole('button', { name: 'Reject' }));
     expect(await screen.findByText('Offer rejected.')).toBeInTheDocument();
+    expect(await main().findByText('Too expensive')).toBeInTheDocument();
+    expect(orderRecords.MG1011!.offers[0]!.status).toBe('rejected');
 
     await user.click(main().getAllByRole('button', { name: 'Ask a question' })[0]!);
     dialog = screen.getByRole('dialog', { name: 'Ask a question' });
@@ -217,19 +261,42 @@ describe('my orders (B4)', () => {
     await user.type(within(dialog).getByLabelText(/Your question/), 'Is insurance included?');
     await user.click(within(dialog).getByRole('button', { name: 'Send' }));
     expect(await screen.findByText('Your question was sent.')).toBeInTheDocument();
+    expect(await main().findByText('Is insurance included?')).toBeInTheDocument();
+    expect(main().getByText('Waiting for the company reply')).toBeInTheDocument();
   });
 
-  it('cancel a request (only while allowed) and see the timeline', async () => {
+  it('cancel needs a reason, only while open; the timeline shows it', async () => {
     const user = userEvent.setup();
-    renderPortal('/app/orders/ord_116');
+    renderPortal('/app/orders/MG1007');
     await user.click(await main().findByRole('button', { name: 'Cancel request' }));
-    await user.click(
-      within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel request' }),
-    );
-    expect(await main().findByText('This request was cancelled.')).toBeInTheDocument();
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveTextContent('not returned to your balance');
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel request' }));
+    expect(within(dialog).getByText('This field is required')).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText(/Reason for cancelling/), 'Plans changed');
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel request' }));
+    expect(
+      await main().findByText(/This request was cancelled\. Reason: Plans changed/),
+    ).toBeInTheDocument();
     expect(main().queryByRole('button', { name: 'Cancel request' })).not.toBeInTheDocument();
     await user.click(main().getByRole('tab', { name: 'Timeline' }));
-    expect(main().getByText('The request was cancelled.')).toBeInTheDocument();
+    expect(main().getByText('Request cancelled')).toBeInTheDocument();
+  });
+
+  it('delivered: confirm receipt completes the order', async () => {
+    const user = userEvent.setup();
+    renderPortal('/app/orders/MG1010');
+    expect(await main().findByText(/marked the shipment as delivered/)).toBeInTheDocument();
+    expect(main().queryByRole('button', { name: 'Cancel request' })).not.toBeInTheDocument();
+    await user.click(main().getByRole('button', { name: 'Confirm receipt' }));
+    const dialog = screen.getByRole('dialog', { name: 'Confirm you received the shipment?' });
+    expect(dialog).toHaveTextContent('goes back to 5');
+    await user.click(within(dialog).getByRole('button', { name: 'Confirm receipt' }));
+    expect(
+      await screen.findByText('Receipt confirmed. The order is completed.'),
+    ).toBeInTheDocument();
+    expect(await main().findByText('This order is completed.')).toBeInTheDocument();
+    expect(orderRecords.MG1010!.status).toBe('completed');
   });
 
   it('shows an error state with retry when the API fails', async () => {
@@ -241,9 +308,103 @@ describe('my orders (B4)', () => {
         ),
       ),
     );
-    renderPortal('/app/orders/ord_118');
+    renderPortal('/app/orders/MG1012');
     expect(await main().findByRole('alert')).toHaveTextContent('Something went wrong');
     expect(main().getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+  });
+});
+
+describe('review of the winning company (MW_006 §6.1)', { timeout: 20_000 }, () => {
+  const reviewSection = async () =>
+    within(
+      (await main().findByRole('heading', { name: /How did the company do?|Your rating/ })).closest(
+        'section',
+      )!,
+    );
+
+  it('a completed order: rate once (overall required, sub-ratings + comment optional)', async () => {
+    const user = userEvent.setup();
+    renderPortal('/app/orders/MG1002'); // completed, not rated
+    const form = await reviewSection();
+    const send = form.getByRole('button', { name: 'Send rating' });
+    expect(send).toBeDisabled(); // the overall rating is required
+    await user.click(form.getByRole('radio', { name: 'Very good' }));
+    await user.selectOptions(form.getByLabelText('Communication'), '5');
+    await user.type(form.getByLabelText('Comment (optional)'), 'Fast and clear.');
+    await user.click(send);
+
+    // Sonner keeps toasts in a global store, so an earlier test's toast can still be listed
+    expect((await screen.findAllByText('Thank you for your rating.')).length).toBeGreaterThan(0);
+    const saved = await reviewSection();
+    expect(saved.getByRole('heading', { name: 'Your rating' })).toBeInTheDocument();
+    expect(saved.getByText('Rated 4 out of 5')).toBeInTheDocument();
+    expect(saved.getByText('Fast and clear.')).toBeInTheDocument();
+    expect(orderRecords.MG1002!.review).toMatchObject({
+      overall: 4,
+      communication: 5,
+      punctuality: null,
+      value: null,
+      comment: 'Fast and clear.',
+    });
+    // once only: the form does not come back, the rating can only be edited
+    expect(saved.queryByRole('button', { name: 'Send rating' })).not.toBeInTheDocument();
+    expect(saved.getByRole('button', { name: 'Edit rating' })).toBeInTheDocument();
+  });
+
+  it('no prompt before completion', async () => {
+    renderPortal('/app/orders/MG1009'); // in progress
+    expect(await main().findByRole('tab', { name: 'Timeline' })).toBeInTheDocument();
+    expect(
+      main().queryByRole('heading', { name: 'How did the company do?' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('edit within 14 days: the saved values are pre-filled and updated', async () => {
+    const user = userEvent.setup();
+    orderRecords.MG1002!.review = fakeClientReview(13, { overall: 3, punctuality: 2 });
+    renderPortal('/app/orders/MG1002');
+    const view = await reviewSection();
+    expect(view.getByText('Rated 3 out of 5')).toBeInTheDocument();
+    await user.click(view.getByRole('button', { name: 'Edit rating' }));
+
+    const form = await reviewSection();
+    expect(form.getByRole('radio', { name: 'Good' })).toBeChecked();
+    expect(form.getByLabelText('Punctuality')).toHaveValue('2');
+    expect(form.getByLabelText('Comment (optional)')).toHaveValue('Good service.');
+    await user.click(form.getByRole('radio', { name: 'Excellent' }));
+    await user.click(form.getByRole('button', { name: 'Send rating' }));
+
+    // Sonner keeps toasts in a global store, so an earlier test's toast can still be listed
+    expect((await screen.findAllByText('Thank you for your rating.')).length).toBeGreaterThan(0);
+    expect(await (await reviewSection()).findByText('Rated 5 out of 5')).toBeInTheDocument();
+    expect(orderRecords.MG1002!.review).toMatchObject({ overall: 5, punctuality: 2 });
+    expect(orderRecords.MG1002!.review!.editedAt).not.toBeNull();
+  });
+
+  it('after 14 days the rating is read-only (with the company reply)', async () => {
+    orderRecords.MG1002!.review = fakeClientReview(15, {
+      reply: { text: 'Thank you for your trust.', at: new Date().toISOString(), editedAt: null },
+    });
+    renderPortal('/app/orders/MG1002');
+    const view = await reviewSection();
+    expect(view.getByText('Rated 4 out of 5')).toBeInTheDocument();
+    expect(view.getByText("The company's reply")).toBeInTheDocument();
+    expect(view.getByText('Thank you for your trust.')).toBeInTheDocument();
+    expect(view.queryByRole('button', { name: 'Edit rating' })).not.toBeInTheDocument();
+  });
+
+  it('the window closing while the form is open: the server refuses, the error is shown', async () => {
+    const user = userEvent.setup();
+    orderRecords.MG1002!.review = fakeClientReview(13);
+    renderPortal('/app/orders/MG1002');
+    await user.click((await reviewSection()).getByRole('button', { name: 'Edit rating' }));
+    // the 14 days run out on the server before the client sends
+    orderRecords.MG1002!.review = fakeClientReview(15);
+    const form = await reviewSection();
+    await user.click(form.getByRole('radio', { name: 'Poor' }));
+    await user.click(form.getByRole('button', { name: 'Send rating' }));
+    expect(await screen.findByText('The 14-day edit period has ended.')).toBeInTheDocument();
+    expect(orderRecords.MG1002!.review!.overall).toBe(4);
   });
 });
 
@@ -295,32 +456,36 @@ describe('companies (B5)', () => {
     }
   });
 
-  it('rate a company only after a completed order', async () => {
-    const user = userEvent.setup();
+  // MW_006 §6.1: a rating comes only from a completed order (My Orders), never the profile.
+  it('the profile has no rating form: it points to My Orders', async () => {
     renderPortal('/app/companies/co_nile');
     expect(
       await main().findByRole('heading', { name: 'Nile Bridge Logistics' }),
     ).toBeInTheDocument();
-    await user.click(main().getByRole('button', { name: 'Submit rating' }));
-    expect(main().getByText('Choose a rating from 1 to 5 stars')).toBeInTheDocument();
-    await user.click(main().getByRole('radio', { name: 'Excellent' }));
-    await user.click(main().getByRole('button', { name: 'Submit rating' }));
-    expect(await main().findByText(/You rated this company 5 \/ 5/)).toBeInTheDocument();
-    expect(await main().findByText('منى ع.')).toBeInTheDocument(); // the new review is listed
+    expect(
+      main().getByText(
+        'You can rate a company from My Orders after it completes an order for you.',
+      ),
+    ).toBeInTheDocument();
+    expect(main().queryByRole('button', { name: 'Submit rating' })).not.toBeInTheDocument();
+    expect(main().queryByRole('radio')).not.toBeInTheDocument();
   });
 
-  it('rating is locked for a company without a completed order; reviews can be liked', async () => {
+  it('the profile lists the real reviews: newest first or highest rated, with the reply', async () => {
     const user = userEvent.setup();
-    renderPortal('/app/companies/co_dragon');
-    await main().findByRole('heading', { name: 'Red Dragon Sourcing' });
-    db.companies.find((c) => c.id === 'co_dragon')!.canRate = false;
-    renderPortal('/app/companies/co_delta');
-    expect(
-      await screen.findByText('You can rate a company after it completes an order for you.'),
-    ).toBeInTheDocument();
-    const likes = (await screen.findAllByRole('button', { name: /Helpful/ }))[0]!;
-    await user.click(likes);
-    await waitFor(() => expect(likes).toHaveAttribute('aria-pressed', 'true'));
+    renderPortal('/app/companies/co_nile');
+    const reviews = within(
+      (await main().findByRole('heading', { name: 'Reviews' })).closest('section')!,
+    );
+    const authors = () =>
+      reviews.getAllByRole('article').map((a) => a.querySelector('p')!.textContent);
+    await reviews.findAllByRole('article');
+    expect(authors()).toEqual(['أحمد م.', 'Sara K.', 'محمود ع.']);
+    expect(reviews.getByText(/— Thank you, Sara\./)).toBeInTheDocument(); // the company's reply
+    expect(main().queryByRole('button', { name: /Helpful/ })).not.toBeInTheDocument();
+
+    await user.selectOptions(reviews.getByLabelText('Sort reviews'), 'highest');
+    await waitFor(() => expect(authors()).toEqual(['Sara K.', 'أحمد م.', 'محمود ع.']));
   });
 });
 
@@ -419,11 +584,13 @@ describe('account (B6)', () => {
 describe('notifications & support (B7, B8)', () => {
   it('notifications page: unread filter and links to the order', async () => {
     const user = userEvent.setup();
+    notificationsState.rows[2]!.readAt = new Date().toISOString(); // MG1010 already read
     renderPortal('/app/notifications');
-    await main().findAllByText(/New offer on your request/);
+    expect(await main().findAllByRole('link')).toHaveLength(3);
     await user.click(main().getByRole('tab', { name: /Unread/ }));
-    expect(main().getAllByRole('link')).toHaveLength(3);
-    expect(main().getAllByRole('link')[0]).toHaveAttribute('href', '/app/orders/ord_118');
+    await waitFor(() => expect(main().getAllByRole('link')).toHaveLength(2));
+    expect(main().getAllByRole('link')[0]).toHaveAttribute('href', '/app/orders/MG1012');
+    expect(main().getAllByRole('link')[1]).toHaveAttribute('href', '/app/orders/MG1011');
   });
 
   it('FAQ search, new ticket (validated) → conversation, reply', async () => {

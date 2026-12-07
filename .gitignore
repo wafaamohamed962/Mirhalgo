@@ -28,3 +28,6 @@ Thumbs.db
 
 # logs
 *.log
+
+# local review copy of MW_006 migrations (not part of the repo)
+/MW006_review.sql

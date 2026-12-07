@@ -1,13 +1,30 @@
-import type {
-  AttachmentSlot,
-  ChinaOrder,
-  DerivedOrderValues,
-  DomesticOrder,
-  InternationalOrder,
-  Order,
-  OrderAttachmentRef,
-  PlaceRef,
+import {
+  majorToMinor,
+  minorToMajor,
+  type AttachmentSlot,
+  type ChinaOrder,
+  type CurrencyCode,
+  type DerivedOrderValues,
+  type DomesticOrder,
+  type InternationalOrder,
+  type Order,
+  type OrderAttachmentRef,
+  type PlaceRef,
 } from '@mirhalgo/shared';
+
+// MW_006 §12.1: the order form keeps major units (what people type); the columns store
+// integer minor units. 0 is a valid cargo value / target price.
+type FormMoney = { amount: number; currency: string } | undefined;
+const toMinor = (money: FormMoney) =>
+  money === undefined
+    ? undefined
+    : money.amount === 0
+      ? 0
+      : (majorToMinor(money.amount, money.currency as CurrencyCode) ?? undefined);
+const fromMinor = (minor: unknown, currency: unknown) =>
+  minor == null
+    ? undefined
+    : { amount: minorToMajor(Number(minor), currency as CurrencyCode), currency };
 
 /*
  * Order ↔ table rows (MW_003 B4, spec B8). Pure functions (no DB, no env):
@@ -51,7 +68,7 @@ function cargoRows(cargo: Cargo, derived: DerivedOrderValues) {
           description: g.description,
           ...weightColumns(g.weightPerContainer),
           ...place(g.shippingLine, 'shipping_line_id', 'shipping_line_other'),
-          target_price: g.targetPrice?.amount,
+          target_price_minor: toMinor(g.targetPrice),
           target_currency: g.targetPrice?.currency,
         }),
       );
@@ -240,7 +257,7 @@ export function toRows(
   const shipment = compact({
     ...(order.service === 'international' ? internationalShipment(order) : domesticShipment(order)),
     ready_date: order.readyDate,
-    cargo_value: order.cargoValue?.amount,
+    cargo_value_minor: toMinor(order.cargoValue),
     cargo_value_currency: order.cargoValue?.currency,
     available_documents: order.services.availableDocuments,
     execution_documents: order.services.executionDocuments,
@@ -365,10 +382,7 @@ export function fromRows(rows: StoredOrderRows): Json {
           description: g.description,
           weightPerContainer: weightFrom(g),
           shippingLine: placeFrom(g, 'shipping_line_id', 'shipping_line_other'),
-          targetPrice:
-            g.target_price == null
-              ? undefined
-              : { amount: Number(g.target_price), currency: g.target_currency },
+          targetPrice: fromMinor(g.target_price_minor, g.target_currency),
         })),
         ...hazard,
       };
@@ -447,10 +461,7 @@ export function fromRows(rows: StoredOrderRows): Json {
   };
   const extras = {
     readyDate: s.ready_date,
-    cargoValue:
-      s.cargo_value == null
-        ? undefined
-        : { amount: Number(s.cargo_value), currency: s.cargo_value_currency },
+    cargoValue: fromMinor(s.cargo_value_minor, s.cargo_value_currency),
     shipmentDocuments: Object.values(documents).some((ids) => ids.length) ? documents : undefined,
     confirmAccuracy: true,
   };
