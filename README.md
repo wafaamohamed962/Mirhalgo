@@ -25,6 +25,15 @@ Shipping marketplace built in Egypt.
   (KPIs per period, requests, offers, inquiries, activity), Available requests, Our offers,
   Client inquiries, and the client's real My Orders. Competitor offers and the company settings
   saves stay mocked.
+- **MW_006** ([spec](docs/MW_006.md), [PR notes](docs/MW_006-PR.md), [payments](docs/payments.md)):
+  the **complete company dashboard, full stack**. A company is an organization with members
+  (Owner, Manager, Agent; invitations; permissions checked by the server on every endpoint).
+  New sections: Shipments (milestones, documents, the client's timeline), Reviews (the client
+  rates after completion, the company replies), Reports (CSV export), Help & Support, and every
+  Settings tab (profile, services, documents with expiry, account security, team, notifications,
+  privacy, preferences, billing, danger zone). Competitor offers are real. In-app notifications
+  (Realtime + polling) and emails through an outbox. Money is stored as integer minor units +
+  ISO currency codes. Payment-ready foundations behind `PAYMENTS_ENABLED=false`.
 
 ```
 React SPA (Vercel / Netlify / Cloudflare Pages)
@@ -38,13 +47,13 @@ Supabase (Central EU, Frankfurt): Auth + Postgres
 | Folder                                | What                                                                     |
 | ------------------------------------- | ------------------------------------------------------------------------ |
 | `frontend`                            | Vite + React 18 + TypeScript + Tailwind v4, React Router, TanStack Query |
-| `frontend/src/mocks`                  | MSW handlers + fixtures for the still-mocked customer portal sections    |
+| `frontend/src/mocks`                  | MSW handlers for the still-mocked customer sections (Account, Support)   |
 | `frontend/src/features/requests`      | The New Request forms + success page (MW_003, real API)                  |
-| `frontend/src/features/companyPortal` | The company portal (MW_004; real API since MW_005)                       |
+| `frontend/src/features/companyPortal` | The company portal (MW_004; real API since MW_005, complete in MW_006)   |
 | `backend`                             | Express 4 API: auth, contact, company registration, own email OTP        |
 | `shared`                              | Zod schemas + types used by **both** web and api (`@mirhalgo/shared`)    |
 | `backend/supabase/migrations`         | Database schema + RLS (the only way to change the schema)                |
-| `docs`                                | Spec, image credits                                                      |
+| `docs`                                | Specs, plans, PR notes, `payments.md`, image credits                     |
 
 ## Requirements
 
@@ -87,6 +96,18 @@ Copy the blocks from [`.env.example`](.env.example) into two files. **Never comm
 | `CONTACT_TO`                | `mirhalgov1@gmail.com`                                                                        |
 | `OTP_PEPPER`                | random, 32+ chars: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
 | `CORS_ORIGINS`              | comma-separated web origins, e.g. `http://localhost:5173`                                     |
+
+MW_006 adds (all optional, defaults in brackets):
+
+| Variable               | Value                                                                                                              |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `APP_URL`              | the web app, for links in emails (invitations, notifications) [`http://localhost:5173`]                            |
+| `PUBLIC_API_URL`       | this API as the internet sees it, for the email unsubscribe links [`http://localhost:4000`]                        |
+| `SUPPORT_INBOX`        | where new tickets and company messages are emailed (`mirhalgov1@gmail.com`). Unset = not emailed; empty is refused |
+| `MAIL_PROVIDER`        | `smtp` (Gmail) or `log` (development: prints the subject only) [`smtp`]                                            |
+| `PAYMENTS_ENABLED`     | `false`. Keep it off until a gateway is integrated: see [`docs/payments.md`](docs/payments.md) [`false`]           |
+| `JOBS_ENABLED`         | run the scheduled jobs inside the API; `false` when an external scheduler runs them [`true`]                       |
+| `DEMO_MEMBER_PASSWORD` | the demo Manager and Agent (`seed:demo-history`). Development / staging only, never committed                      |
 
 The API validates these at startup and exits with the list of missing names (values are
 never printed).
@@ -221,6 +242,55 @@ npm run approve-company -w backend -- company@example.com --allow --yes
   older orders (spec §3). Unmatched orders are logged (`order_unmatched`) and listed in the
   `unmatched_orders` view.
 
+### MW_006: team, demo history, CLI scripts and jobs
+
+The MW_006 migrations (`20261204000001`–`000006`) add the company organization (members,
+invitations), shipments, reviews, notifications + the email outbox, support tickets, the
+security logs, the audit log, the payment tables, and the private bucket **`company-files`**
+(10 MB; PDF, JPG, PNG, WEBP: shipment documents, inquiry and ticket attachments), backend only.
+**They are not pushed to `mirhalgo_v1` yet.**
+
+**Team.** The person who registered the company is its **Owner**. The Owner invites Managers and
+Agents from Settings → Team (email link valid 7 days, single use). An invited member sets a
+password and logs in from the normal `/login`. Permissions per role: `shared/src/team.ts`.
+
+**Demo history** (development / staging only, after `seed:demo-company`):
+
+```bash
+npm run seed:demo-history -w backend              # dry run
+npm run seed:demo-history -w backend -- --yes     # writes
+```
+
+It adds `demo.manager@mirhalgo.com` and `demo.agent@mirhalgo.com` to the first demo company
+(password **`DEMO_MEMBER_PASSWORD`**), a completed order with a review and the company's reply,
+an active shipment with milestones, an open order with a withdrawn and an expired offer, a
+commercial register expiring in 10 days, and two support tickets. Safe to run twice.
+
+**Protected CLI scripts** (no admin panel yet). Same safety as `approve-company`: dry run
+without `--yes`, `NODE_ENV=production` needs `--allow-production`.
+
+```bash
+npm run approve-change   -w backend -- <change id> --yes        # a new activity (Settings → Services)
+npm run approve-document -w backend -- <document id> --yes      # a replaced document
+npm run ticket-reply     -w backend -- TK-000001 "<message>" [--status=in_progress|resolved] --yes
+npm run record-payment   -w backend -- MG1001 1250.50 EGP <reference> --yes   # docs/payments.md
+```
+
+**Scheduled jobs.** They run inside the API (`JOBS_ENABLED=true`), each under a lease, and are
+safe to run twice:
+
+| Job               | Every                                                     |
+| ----------------- | --------------------------------------------------------- |
+| `outbox`          | minute (emails, retry with backoff, failed after 6 tries) |
+| `expire-offers`   | 15 minutes                                                |
+| `complete-orders` | hour (the cleanup above + 7-day completion)               |
+| `documents`       | day (expiry reminders 30 / 7 / 0 days, auto-suspension)   |
+| `daily-summary`   | day, 9:00 Cairo                                           |
+| `invitations`     | day (expired invitations)                                 |
+
+Run them by hand with `npm run jobs -w backend -- <job | all>`. On a host that sleeps (Render
+free), schedule `npm run jobs -w backend -- all` as a cron job.
+
 ## 4. Run (development)
 
 ```bash
@@ -252,23 +322,18 @@ gender, email, phone. Only the avatar image is still mocked. Email/phone are rea
 **New Request is real** (MW_003), also with mocks on: the forms, drafts, uploads, orders,
 reference lists and `/me/summary` pass through MSW to the API (`onUnhandledFrame: 'bypass'`).
 **My Orders is real too since MW_005** (`services/api/orders.ts`): the fake orders and offers
-were removed from the mocks. Companies, Account, Notifications and Help & Support are still
-mocked (the mocked notifications still link to the old fake order ids).
+were removed from the mocks. **Since MW_006 the Companies directory (with its reviews) and the
+Notifications are real.** Still mocked: the avatar image, Account (security, addresses,
+notification preferences, data export, delete) and Help & Support.
 
-**Company portal (MW_005: real API).** `frontend/src/services/api/company.ts` (`companyApi`)
-calls the real `/api/company/*` endpoints: Overview, Available requests, offers, Our offers and
-Client inquiries. Two parts stay mocked in `src/mocks/company` (out of scope):
+**Company portal: fully real since MW_006.** `frontend/src/services/api/company.ts`
+(`companyApi`) calls the real `/api/company/*` endpoints for every section, including
+Competitor offers and every Settings tab. `src/mocks/company` was removed. Suspend or allow a
+company with `npm run approve-company -w backend -- <email> --suspend | --allow`. The demo
+accounts: see "Demo accounts for the marketplace" and "MW_006" above.
 
-- **Competitor offers** (`/company/competitors[/:orderId]`) over fictional fixtures, with the
-  MW_004 privacy rules (competitors as "Competitor company #N", hidden ones only counted);
-- **the Settings saves** (contact, offer privacy, password): kept per account in
-  `localStorage` (`mirhalgo.companyDemo.v3.<userId>`) and applied over the real account
-  (`GET /company/me` is answered with the real account + the saved changes). Without mocks
-  (`VITE_USE_MOCKS=false`) the page shows these settings as "coming soon" instead.
-
-The demo tools of MW_004 (reset, suspension switch) are gone: suspend or allow a company with
-`npm run approve-company -w backend -- <email> --suspend | --allow`. The demo accounts: see
-"Demo accounts for the marketplace" above.
+The unit and E2E tests use **test fakes of the real API** (`frontend/test/company/fake*.ts`,
+`frontend/test/portal/fake*.ts`) with the server's rules, not the MSW mocks.
 
 When the real API exists: implement the same endpoints, set `VITE_USE_MOCKS=false` and delete
 `src/mocks` (+ `public/mockServiceWorker.js`). Demo codes in the mocks: OTP `123456`
@@ -316,6 +381,21 @@ When the real API exists: implement the same endpoints, set `VITE_USE_MOCKS=fals
   - Rate limits: offers (submit + edit) 30 / hour / company, replies 60 / hour / company,
     questions 20 / hour / client. Every text is plain text with length limits, shown escaped.
 
+- Company dashboard (MW_006):
+  - Every `/api/company/*` call checks the **membership, role and company status** on the server
+    (`middleware/requireMember.ts`); hiding a button is never the only check. A deactivated member
+    is refused at once and signed out of every session.
+  - Invitation and email-change tokens are random, single use, stored as hashes, and expire.
+  - Client contact data reaches only the winning company's members, only in Shipments. Shipment
+    files marked internal are never returned to the client.
+  - Files: private buckets, signed URLs of at most 5 minutes, content (magic bytes) checks.
+  - Rate limits: invitations 10 / day / company, email change 3 / hour, one review per order,
+    tickets 10 / day / company, report exports 20 / hour.
+  - The audit log records every settings, team, document, privacy and billing change (who,
+    what, before → after, when, IP). Links are limited to http / https and the server never
+    fetches a user-supplied URL. CSV exports neutralise spreadsheet formulas.
+  - Card and bank data are never stored or handled (`docs/payments.md`).
+
 ## 7. Deploy
 
 ### API → Render (region **Frankfurt**)
@@ -327,8 +407,9 @@ When the real API exists: implement the same endpoints, set `VITE_USE_MOCKS=fals
 5. Environment: every `backend/.env` variable above. Set `CORS_ORIGINS` to the deployed web
    origin(s) and `NODE_ENV=production`.
 
-The rate limiter uses in-memory storage: keep a **single instance** (or add a shared store
-before scaling out).
+The rate limiter and the reports cache use in-memory storage: keep a **single instance** (or add
+a shared store before scaling out). On a plan that sleeps, add a cron job for
+`npm run jobs -w backend -- all` (MW_006 jobs). Keep `PAYMENTS_ENABLED=false`.
 
 ### Web → Vercel, Netlify or Cloudflare Pages
 
