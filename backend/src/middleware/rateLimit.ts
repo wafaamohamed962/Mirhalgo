@@ -103,6 +103,15 @@ export const invitationLimit = perCompany('invitation', DAY, 10);
 export const ticketCreateLimit = perCompany('ticket-create', DAY, 10);
 export const emailChangeLimit = perUser('email-change', HOUR, 3);
 export const reportExportLimit = perUser('report-export', HOUR, 20);
+/**
+ * Endpoints that check the current password (phone, password, transfer, deactivate): one
+ * shared budget per member, like login, so a stolen session cannot guess the password.
+ */
+export const passwordConfirmLimit = perUser('password-confirm', 15 * MINUTE, 10);
+/** Shipment updates and documents (files up to 10 MB), per member. */
+export const shipmentWriteLimit = perUser('shipment-write', HOUR, 60);
+/** Support ticket messages (with an optional file), per member. */
+export const supportMessageLimit = perUser('support-message', HOUR, 30);
 /** Public invitation pages: per IP (the token is the secret). */
 export const invitationAcceptLimit = limiter({
   name: 'invitation-accept',

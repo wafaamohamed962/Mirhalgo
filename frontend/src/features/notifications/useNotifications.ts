@@ -60,8 +60,12 @@ export function useNotificationsLive() {
             },
             () => {
               void queryClient.invalidateQueries({ queryKey: notificationKeys.all });
-              // badges and lists change with the events behind notifications
+              // badges and lists change with the events behind notifications: the company
+              // portal, and the client's orders (offers, shipment milestones, delivery) so the
+              // order page and its timeline update at once instead of on the 30 s poll.
+              // Literal roots: importing the portal query keys would pull them into this chunk.
               void queryClient.invalidateQueries({ queryKey: ['company'] });
+              void queryClient.invalidateQueries({ queryKey: ['orders'] });
             },
           )
           .subscribe();

@@ -47,7 +47,10 @@ import {
   inquiryReplyLimit,
   invitationLimit,
   offerWriteLimit,
+  passwordConfirmLimit,
   reportExportLimit,
+  shipmentWriteLimit,
+  supportMessageLimit,
   ticketCreateLimit,
 } from '../middleware/rateLimit.js';
 import { authUser } from '../middleware/requireAuth.js';
@@ -177,6 +180,7 @@ companyRouter.get(
 companyRouter.post(
   '/shipments/:id/updates',
   work,
+  shipmentWriteLimit,
   singleFileUpload(SHIPMENT_RULES.updateFileMaxBytes),
   validateBody(shipmentUpdateSchema),
   respond(
@@ -187,6 +191,7 @@ companyRouter.post(
 companyRouter.post(
   '/shipments/:id/documents',
   work,
+  shipmentWriteLimit,
   singleFileUpload(SHIPMENT_RULES.documentMaxBytes),
   validateBody(shipmentDocumentSchema),
   respond(
@@ -376,6 +381,7 @@ companyRouter.patch(
 );
 companyRouter.patch(
   '/account/phone',
+  passwordConfirmLimit,
   validateBody(phoneChangeSchema),
   respond((req) => account.changePhone(authUser(req), req.body, ctx(req))),
 );
@@ -392,6 +398,7 @@ companyRouter.post(
 );
 companyRouter.post(
   '/account/password',
+  passwordConfirmLimit,
   validateBody(changePasswordSchema),
   respond((req) => account.changePassword(authUser(req), bearer(req), req.body, ctx(req))),
 );
@@ -414,6 +421,7 @@ companyRouter.get(
 companyRouter.post(
   '/account/deactivate',
   requirePermission('deactivate'),
+  passwordConfirmLimit,
   validateBody(deactivateCompanySchema),
   respond((req) => settings.deactivateCompany(actor(req), req.body, ctx(req))),
 );
@@ -447,6 +455,7 @@ companyRouter.delete(
 companyRouter.post(
   '/team/transfer-ownership',
   teamOnly,
+  passwordConfirmLimit,
   validateBody(transferOwnershipSchema),
   respond((req) => team.transferOwnership(actor(req), req.body, req.ip)),
 );
@@ -549,6 +558,7 @@ companyRouter.get(
 );
 companyRouter.post(
   '/support/tickets/:id/messages',
+  supportMessageLimit,
   singleFileUpload(SUPPORT_RULES.attachmentMaxBytes, 2),
   validateBody(supportMessageSchema),
   respond(

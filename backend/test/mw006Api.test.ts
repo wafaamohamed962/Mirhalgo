@@ -534,3 +534,50 @@ describe('protected CLI scripts', () => {
     ).toThrow(/amount/);
   });
 });
+
+describe('rate limits beyond the spec (pre-push review S2, S3)', () => {
+  const statuses = async (n: number, send: () => request.Test) => {
+    const out: number[] = [];
+    for (let i = 0; i < n; i++) out.push((await send()).status);
+    return out;
+  };
+
+  it('password-confirmed endpoints share one budget: 10 per 15 minutes per member', async () => {
+    const phone = await statuses(5, () =>
+      request(app).patch('/api/company/account/phone').set(as(AGENT.id)).send({}),
+    );
+    const password = await statuses(6, () =>
+      request(app).post('/api/company/account/password').set(as(AGENT.id)).send({}),
+    );
+    expect([...phone, ...password.slice(0, 5)].every((s) => s === 400)).toBe(true);
+    expect(password[5]).toBe(429);
+    // another member keeps its own budget
+    const other = await request(app)
+      .post('/api/company/account/password')
+      .set(as(MANAGER.id))
+      .send({});
+    expect(other.status).toBe(400);
+  });
+
+  it('shipment updates + documents: 60 per hour per member', async () => {
+    const updates = await statuses(30, () =>
+      request(app).post('/api/company/shipments/MG1006/updates').set(as(AGENT.id)).send({}),
+    );
+    const documents = await statuses(31, () =>
+      request(app).post('/api/company/shipments/MG1006/documents').set(as(AGENT.id)).send({}),
+    );
+    expect(updates.includes(429)).toBe(false);
+    expect(documents.at(-1)).toBe(429);
+  });
+
+  it('support ticket messages: 30 per hour per member', async () => {
+    const sent = await statuses(31, () =>
+      request(app)
+        .post('/api/company/support/tickets/TK-000001/messages')
+        .set(as(AGENT.id))
+        .send({}),
+    );
+    expect(sent.slice(0, 30).includes(429)).toBe(false);
+    expect(sent[30]).toBe(429);
+  });
+});
